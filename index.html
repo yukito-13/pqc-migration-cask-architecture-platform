@@ -1,0 +1,1997 @@
+<!DOCTYPE html>
+<html lang="ru" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PQC-Migration & CASK Architecture Platform</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    colors: {
+                        navy: {
+                            950: '#060a13',
+                            900: '#0b1222',
+                            850: '#0f172a',
+                            800: '#16213a',
+                            700: '#1e2d4f',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        :root {
+            --accent: #22d3ee;
+            --accent-soft: rgba(34, 211, 238, 0.14);
+            --accent-border: rgba(34, 211, 238, 0.28);
+            --accent-glow: rgba(34, 211, 238, 0.22);
+            --bg-radial-1: rgba(34, 211, 238, 0.08);
+            --bg-radial-2: rgba(16, 185, 129, 0.06);
+        }
+        [data-accent="emerald"] {
+            --accent: #34d399;
+            --accent-soft: rgba(52, 211, 153, 0.14);
+            --accent-border: rgba(52, 211, 153, 0.28);
+            --accent-glow: rgba(52, 211, 153, 0.22);
+            --bg-radial-1: rgba(16, 185, 129, 0.09);
+            --bg-radial-2: rgba(45, 212, 191, 0.05);
+        }
+        [data-accent="violet"] {
+            --accent: #a78bfa;
+            --accent-soft: rgba(167, 139, 250, 0.15);
+            --accent-border: rgba(167, 139, 250, 0.30);
+            --accent-glow: rgba(167, 139, 250, 0.24);
+            --bg-radial-1: rgba(139, 92, 246, 0.10);
+            --bg-radial-2: rgba(56, 189, 248, 0.06);
+        }
+        [data-accent="amber"] {
+            --accent: #fbbf24;
+            --accent-soft: rgba(251, 191, 36, 0.14);
+            --accent-border: rgba(251, 191, 36, 0.28);
+            --accent-glow: rgba(251, 191, 36, 0.22);
+            --bg-radial-1: rgba(245, 158, 11, 0.09);
+            --bg-radial-2: rgba(34, 211, 238, 0.05);
+        }
+
+        body {
+            background-color: #060a13;
+            color: #e2e8f0;
+            background-image:
+                radial-gradient(circle at 10% 10%, var(--bg-radial-1) 0%, transparent 45%),
+                radial-gradient(circle at 90% 85%, var(--bg-radial-2) 0%, transparent 45%);
+            transition: background-image 0.35s ease;
+        }
+        .glass-panel {
+            background: rgba(15, 23, 42, 0.68);
+            backdrop-filter: blur(18px);
+            -webkit-backdrop-filter: blur(18px);
+            border: 1px solid rgba(148, 163, 184, 0.14);
+            box-shadow: 0 10px 36px rgba(0, 0, 0, 0.42);
+        }
+        .glass-card {
+            background: rgba(22, 33, 58, 0.62);
+            border: 1px solid rgba(148, 163, 184, 0.12);
+            transition: all 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+        .glass-card:hover {
+            border-color: var(--accent-border);
+            transform: translateY(-1px);
+        }
+        .accent-text { color: var(--accent); }
+        .accent-bg-soft { background-color: var(--accent-soft); }
+        .accent-border { border-color: var(--accent-border); }
+        .node-selected {
+            border-color: var(--accent) !important;
+            box-shadow: 0 0 22px var(--accent-glow);
+            background: rgba(22, 37, 68, 0.92);
+        }
+        .nav-tab-active {
+            background-color: var(--accent-soft);
+            border-color: var(--accent-border);
+            color: var(--accent);
+            box-shadow: 0 0 18px var(--accent-glow);
+        }
+        .pulse-dot {
+            animation: pulseAnim 2.2s infinite;
+        }
+        @keyframes pulseAnim {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.4; }
+        }
+        input[type="range"] {
+            accent-color: var(--accent);
+        }
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: #060a13; }
+        ::-webkit-scrollbar-thumb { background: #1e2d4f; border-radius: 9999px; }
+        ::-webkit-scrollbar-thumb:hover { background: var(--accent); }
+    </style>
+</head>
+<body class="min-h-screen font-sans antialiased selection:bg-cyan-500/30 selection:text-cyan-100">
+
+    <!-- STICKY TOP HEADER & 4-PAGE NAVIGATION BAR -->
+    <header class="sticky top-0 z-40 glass-panel border-b border-slate-800/90 px-4 py-3 lg:px-6">
+        <div class="max-w-[1640px] mx-auto space-y-3">
+            <!-- Top Row: Title, Global Testbed Selector, Accent Palette & Quick Actions -->
+            <div class="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-3">
+                <div class="flex items-center gap-3">
+                    <div class="p-2.5 rounded-xl accent-bg-soft border accent-border accent-text shrink-0">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/>
+                        </svg>
+                    </div>
+                    <div>
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <h1 class="text-base sm:text-lg font-bold tracking-tight text-white font-mono">
+                                PQC-Migration & CASK Architecture Platform
+                            </h1>
+                            <span class="px-2 py-0.5 text-[11px] font-mono rounded-full accent-bg-soft accent-text border accent-border">
+                                ВКР · ИБ · PQC-RI + CASK
+                            </span>
+                        </div>
+                        <p class="text-xs text-slate-400">
+                            Система оценки готовности информационной инфраструктуры и гибридной миграции на постквантовую криптографию
+                        </p>
+                    </div>
+                </div>
+
+                <!-- Right Controls: Active Testbed Selector, Accent Palette, Global Migration Action -->
+                <div class="flex flex-wrap items-center gap-2">
+                    <!-- Testbed Global Switcher -->
+                    <div class="flex items-center gap-1.5 bg-navy-950/90 px-2.5 py-1.5 rounded-xl border border-slate-800">
+                        <span class="text-[11px] font-mono text-slate-400">Стенд:</span>
+                        <select id="globalTestbedSelect" onchange="switchTestbed(this.value)" class="bg-navy-800 text-xs font-semibold accent-text border accent-border rounded-lg px-2.5 py-1 focus:outline-none cursor-pointer">
+                            <option value="fintech">1. Финтех и банковский процессинг (FinTech Core)</option>
+                            <option value="egov">2. Государственный портал и ЭДО (E-Gov & O'zDSt)</option>
+                            <option value="smartcity">3. Умный город и промышленный IoT (Smart City)</option>
+                            <option value="healthcare">4. Здравоохранение и медицинские системы (HealthTech)</option>
+                            <option value="telecom">5. Телекоммуникации и 5G Core</option>
+                            <option value="education">6. Образование и университетская инфраструктура</option>
+                            <option value="logistics">7. Логистика и транспортные коридоры</option>
+                            <option value="energy">8. Энергетика и критическая инфраструктура</option>
+                            <option value="manufacturing">9. Промышленность и IIoT (Industry 4.0)</option>
+                            <option value="cloud">10. Облачная инфраструктура и дата-центры</option>
+                        </select>
+                    </div>
+
+                    <!-- Accent Color Palette Selector -->
+                    <div class="flex items-center gap-1.5 bg-navy-950/90 px-2.5 py-1.5 rounded-xl border border-slate-800" title="Выбор цветовой схемы">
+                        <span class="text-[10px] font-mono text-slate-400 uppercase">Палитра:</span>
+                        <button onclick="setAccent('cyan')" id="pal-cyan" class="w-4 h-4 rounded-full bg-cyan-400 ring-2 ring-white cursor-pointer transition" title="Cyan"></button>
+                        <button onclick="setAccent('emerald')" id="pal-emerald" class="w-4 h-4 rounded-full bg-emerald-400 opacity-60 hover:opacity-100 cursor-pointer transition" title="Emerald"></button>
+                        <button onclick="setAccent('violet')" id="pal-violet" class="w-4 h-4 rounded-full bg-violet-400 opacity-60 hover:opacity-100 cursor-pointer transition" title="Violet"></button>
+                        <button onclick="setAccent('amber')" id="pal-amber" class="w-4 h-4 rounded-full bg-amber-400 opacity-60 hover:opacity-100 cursor-pointer transition" title="Amber"></button>
+                    </div>
+
+                    <!-- Global Migrate / Reset -->
+                    <button onclick="runPriorityMigration()" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-gradient-to-r from-cyan-400 to-emerald-400 hover:from-cyan-300 hover:to-emerald-300 text-navy-950 shadow-lg shadow-cyan-500/20 transition flex items-center gap-1.5 cursor-pointer">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+                        <span>Запустить поэтапную миграцию на CASK</span>
+                    </button>
+
+                    <button onclick="resetActiveTestbed()" class="px-3 py-2 rounded-xl text-xs font-medium bg-navy-800 hover:bg-navy-700 text-slate-300 border border-slate-700 transition cursor-pointer">
+                        Сбросить стенд в состояние ДО
+                    </button>
+                </div>
+            </div>
+
+            <!-- Second Row: 4 Dedicated Page Tabs + Live Shared KPI Strip -->
+            <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pt-1 border-t border-slate-800/80">
+                <!-- 4 Page Tabs -->
+                <nav class="grid grid-cols-2 sm:grid-cols-4 gap-2 w-full lg:w-auto">
+                    <button onclick="switchPage('page1')" id="tab-page1" class="nav-tab-active px-3 py-2 rounded-xl border border-slate-800 text-xs font-semibold text-left transition cursor-pointer flex items-center gap-2">
+                        <span class="font-mono text-[11px] opacity-80">01</span>
+                        <span>Оценка инфраструктуры (PQC-RI)</span>
+                    </button>
+                    <button onclick="switchPage('page2')" id="tab-page2" class="px-3 py-2 rounded-xl border border-slate-800 bg-navy-950/60 text-slate-300 hover:text-white text-xs font-semibold text-left transition cursor-pointer flex items-center gap-2">
+                        <span class="font-mono text-[11px] opacity-80">02</span>
+                        <span>Постквантовая криптография и CASK</span>
+                    </button>
+                    <button onclick="switchPage('page3')" id="tab-page3" class="px-3 py-2 rounded-xl border border-slate-800 bg-navy-950/60 text-slate-300 hover:text-white text-xs font-semibold text-left transition cursor-pointer flex items-center gap-2">
+                        <span class="font-mono text-[11px] opacity-80">03</span>
+                        <span>Сравнение ДО и ПОСЛЕ</span>
+                    </button>
+                    <button onclick="switchPage('page4')" id="tab-page4" class="px-3 py-2 rounded-xl border border-slate-800 bg-navy-950/60 text-slate-300 hover:text-white text-xs font-semibold text-left transition cursor-pointer flex items-center gap-2">
+                        <span class="font-mono text-[11px] opacity-80">04</span>
+                        <span>Журнал изменений (Что изменено)</span>
+                    </button>
+                </nav>
+
+                <!-- Shared Live KPI Status Pill Bar -->
+                <div class="flex flex-wrap items-center gap-3 bg-navy-950/85 px-3.5 py-2 rounded-xl border border-slate-800 text-xs font-mono">
+                    <div class="flex items-center gap-1.5">
+                        <span class="text-slate-400">PQC-RI:</span>
+                        <span id="topKpiPqcri" class="font-bold text-rose-400">24.8%</span>
+                        <span id="topKpiDelta" class="hidden text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300">+0.0%</span>
+                    </div>
+                    <span class="text-slate-700">|</span>
+                    <div class="flex items-center gap-1.5">
+                        <span class="text-slate-400">HNDL-защита:</span>
+                        <span id="topKpiHndl" class="font-bold text-amber-400">1/6</span>
+                    </div>
+                    <span class="text-slate-700">|</span>
+                    <div class="flex items-center gap-1.5">
+                        <span class="text-slate-400">CASK Эпоха:</span>
+                        <span id="topKpiEpoch" class="font-bold accent-text">t=0</span>
+                    </div>
+                    <span class="text-slate-700">|</span>
+                    <div class="flex items-center gap-1.5">
+                        <span class="w-2 h-2 rounded-full bg-emerald-400 pulse-dot"></span>
+                        <span id="topKpiGate" class="text-emerald-400">Gate: PASS</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- MAIN CONTENT CONTAINER -->
+    <main class="max-w-[1640px] mx-auto px-4 py-6 lg:px-6">
+
+        <!-- ===================================================================== -->
+        <!-- PAGE 1: ОЦЕНКА ЦИФРОВОЙ ИНФРАСТРУКТУРЫ (PQC-RI & CBOM AUDIT)          -->
+        <!-- ===================================================================== -->
+        <section id="view-page1" class="space-y-6">
+            <!-- Top Methodology & Weight Controls Banner -->
+            <div class="glass-panel rounded-2xl p-4 sm:p-5">
+                <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-slate-800">
+                    <div>
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <span class="px-2 py-0.5 text-[11px] font-mono font-semibold rounded accent-bg-soft accent-text border accent-border">
+                                МОДУЛЬ 1 · МЕТОДОЛОГИЯ PQC-RI И ИНВЕНТАРИЗАЦИЯ CBOM
+                            </span>
+                            <h2 id="p1TestbedTitle" class="text-base sm:text-lg font-bold text-white">
+                                Финтех и банковский процессинг (FinTech Core)
+                            </h2>
+                        </div>
+                        <p id="p1TestbedDesc" class="text-xs text-slate-400 mt-1">
+                            Многокритериальная оценка готовности узлов: R_i = (w1 · C_i + w2 · A_i) · T_i, где T_i = min(1, Z / (X_i + Y_i))
+                        </p>
+                    </div>
+
+                    <!-- Global Formula Sliders: Z, w1, w2 -->
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-navy-950/85 p-3 rounded-xl border border-slate-800 shrink-0">
+                        <div>
+                            <div class="flex justify-between text-[11px] font-mono mb-1">
+                                <span class="text-slate-400">Горизонт CRQC (Z):</span>
+                                <span id="p1ZVal" class="accent-text font-bold">10 лет</span>
+                            </div>
+                            <input type="range" id="p1ZSlider" min="5" max="20" value="10" oninput="updateGlobalFormulaParams()" class="w-full cursor-pointer">
+                        </div>
+                        <div>
+                            <div class="flex justify-between text-[11px] font-mono mb-1">
+                                <span class="text-slate-400">Вес стойкости (w1):</span>
+                                <span id="p1W1Val" class="accent-text font-bold">0.60</span>
+                            </div>
+                            <input type="range" id="p1W1Slider" min="20" max="80" value="60" oninput="updateGlobalFormulaParams()" class="w-full cursor-pointer">
+                        </div>
+                        <div>
+                            <div class="flex justify-between text-[11px] font-mono mb-1">
+                                <span class="text-slate-400">Вес гибкости (w2):</span>
+                                <span id="p1W2Val" class="accent-text font-bold">0.40</span>
+                            </div>
+                            <div class="text-[10px] font-mono text-slate-500 mt-1.5">Автобаланс: w1 + w2 = 1.00</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 4 Summary Cards for Active Testbed -->
+                <div id="p1SummaryCards" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mt-4">
+                    <!-- Rendered dynamically -->
+                </div>
+            </div>
+
+            <!-- Middle Grid: Topology Cards (Left 7 cols) + Node Inspector & Priority Queue (Right 5 cols) -->
+            <div class="grid grid-cols-1 xl:grid-cols-12 gap-6">
+                <!-- Left: Interactive Topology Map -->
+                <div class="xl:col-span-7 glass-panel rounded-2xl p-4 sm:p-5 space-y-4">
+                    <div class="flex items-center justify-between">
+                        <h3 class="text-sm sm:text-base font-bold text-white">Интерактивная карта узлов цифровой инфраструктуры</h3>
+                        <div class="flex items-center gap-3 text-[11px] font-mono text-slate-400">
+                            <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-rose-500"></span>Уязвим</span>
+                            <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-amber-400"></span>Переходный</span>
+                            <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-emerald-400"></span>CASK PQC</span>
+                        </div>
+                    </div>
+
+                    <div id="p1TopologyGrid" class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        <!-- Rendered dynamically -->
+                    </div>
+                </div>
+
+                <!-- Right: Selected Node Inspector + Automatic Priority Queue -->
+                <div class="xl:col-span-5 space-y-6">
+                    <!-- Selected Node Inspector -->
+                    <div id="p1NodeInspector" class="glass-panel rounded-2xl p-4 sm:p-5 space-y-4">
+                        <!-- Rendered dynamically -->
+                    </div>
+
+                    <!-- Automatic Migration Priority Queue -->
+                    <div class="glass-panel rounded-2xl p-4 sm:p-5 space-y-3">
+                        <div class="flex items-center justify-between">
+                            <div>
+                                <h3 class="text-sm font-bold text-white">Очередь приоритета миграции</h3>
+                                <p class="text-[11px] text-slate-400">Ранжирование по индексу риска Risk_i = K_i · (1 - R_i)</p>
+                            </div>
+                            <span class="px-2 py-0.5 text-[10px] font-mono rounded bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                                Авто-ранжирование
+                            </span>
+                        </div>
+                        <div id="p1PriorityQueue" class="space-y-2">
+                            <!-- Rendered dynamically -->
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Full CBOM (Cryptography Bill of Materials) Table -->
+            <div class="glass-panel rounded-2xl p-4 sm:p-5 space-y-3">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-800">
+                    <div>
+                        <h3 class="text-sm sm:text-base font-bold text-white">Полный реестр криптографических активов (CBOM · Cryptography Bill of Materials)</h3>
+                        <p class="text-xs text-slate-400">Детальная ведомость криптографических примитивов, OID, параметров стойкости и временного риска Моска</p>
+                    </div>
+                    <span class="text-xs font-mono accent-text">Формат: CycloneDX CBOM v1.6</span>
+                </div>
+
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse text-xs">
+                        <thead>
+                            <tr class="border-b border-slate-800 text-slate-400 font-mono text-[11px]">
+                                <th class="py-2.5 px-2">Узел инфраструктуры</th>
+                                <th class="py-2.5 px-2">Текущий криптопримитив</th>
+                                <th class="py-2.5 px-2">OID</th>
+                                <th class="py-2.5 px-2 text-center">C_i</th>
+                                <th class="py-2.5 px-2 text-center">A_i</th>
+                                <th class="py-2.5 px-2 text-center">X_i / Y_i</th>
+                                <th class="py-2.5 px-2 text-center">T_i (Моска)</th>
+                                <th class="py-2.5 px-2 text-center">K_i</th>
+                                <th class="py-2.5 px-2 text-right">Индекс R_i</th>
+                                <th class="py-2.5 px-2 text-right">Действие</th>
+                            </tr>
+                        </thead>
+                        <tbody id="p1CbomTableBody" class="divide-y divide-slate-800/70 font-mono">
+                            <!-- Rendered dynamically -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- ===================================================================== -->
+        <!-- PAGE 2: ПОСТКВАНТОВАЯ КРИПТОГРАФИЯ И АРХИТЕКТУРА CASK                 -->
+        <!-- ===================================================================== -->
+        <section id="view-page2" class="hidden space-y-6">
+            <!-- Section A: Real-World Cryptographic Specifications Table -->
+            <div class="glass-panel rounded-2xl p-4 sm:p-5 space-y-4">
+                <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-3 border-b border-slate-800">
+                    <div>
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <span class="px-2 py-0.5 text-[11px] font-mono font-semibold rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                                МОДУЛЬ 2 · СПЕЦИФИКАЦИЯ АЛГОРИТМОВ NIST FIPS 203/204/205 И O'zDSt
+                            </span>
+                            <h2 class="text-base sm:text-lg font-bold text-white">
+                                Эталонные криптографические примитивы и реальные размеры ключей
+                            </h2>
+                        </div>
+                        <p class="text-xs text-slate-400 mt-1">
+                            Точные параметры стандартизированных постквантовых алгоритмов NIST (ML-KEM, ML-DSA, SLH-DSA) в сравнении с классическими и национальными стандартами
+                        </p>
+                    </div>
+                    <div class="flex items-center gap-2 text-xs font-mono bg-navy-950/90 px-3 py-2 rounded-xl border border-slate-800">
+                        <span class="text-slate-400">Фильтр класса:</span>
+                        <select id="p2AlgFilter" onchange="renderP2AlgTable()" class="bg-navy-800 accent-text rounded-lg px-2 py-1 border accent-border focus:outline-none cursor-pointer">
+                            <option value="all">Все алгоритмы (8)</option>
+                            <option value="pqc">Постквантовые NIST FIPS (5)</option>
+                            <option value="classic">Классические и национальные O'zDSt (3)</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse text-xs">
+                        <thead>
+                            <tr class="border-b border-slate-800 text-slate-400 font-mono text-[11px]">
+                                <th class="py-2.5 px-2">Алгоритм / Стандарт</th>
+                                <th class="py-2.5 px-2">Тип / Класс</th>
+                                <th class="py-2.5 px-2">Открытый ключ (PK)</th>
+                                <th class="py-2.5 px-2">Закрытый ключ (SK)</th>
+                                <th class="py-2.5 px-2">Шифротекст / Подпись</th>
+                                <th class="py-2.5 px-2">Общий секрет</th>
+                                <th class="py-2.5 px-2">Квантовая стойкость</th>
+                                <th class="py-2.5 px-2">OID идентификатор</th>
+                            </tr>
+                        </thead>
+                        <tbody id="p2AlgTableBody" class="divide-y divide-slate-800/70 font-mono">
+                            <!-- Rendered dynamically -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Section B: Interactive 5-Stage CASK Architecture Pipeline & Cyberattack Defense Tester -->
+            <div class="grid grid-cols-1 xl:grid-cols-12 gap-6">
+                <!-- Left 7 cols: 5-Stage CASK Pipeline -->
+                <div class="xl:col-span-7 glass-panel rounded-2xl p-4 sm:p-5 space-y-4">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-800">
+                        <div>
+                            <h3 class="text-base font-bold text-white">Интерактивный конвейер CASK (Context-Aware Synthetic Key Architecture)</h3>
+                            <p class="text-xs text-slate-400 mt-0.5">Реальное вычисление обязательства контекста C*_t и разделение ключей через Web Crypto SHA-256 / HKDF</p>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <select id="p2PolicySelect" onchange="changeCaskPolicy(this.value)" class="bg-navy-900 text-xs font-mono accent-text border accent-border rounded-xl px-2.5 py-1.5 focus:outline-none cursor-pointer">
+                                <option value="hybrid_nat">Policy P: Hybrid O'zDSt + ML-KEM-768</option>
+                                <option value="hybrid_nist">Policy P: NIST X25519 + ML-KEM-768</option>
+                                <option value="strict_level5">Policy P: Sovereign O'zDSt + ML-KEM-1024</option>
+                            </select>
+                            <button onclick="triggerCaskRekeying()" class="px-3 py-1.5 rounded-xl text-xs font-mono font-semibold accent-bg-soft accent-text border accent-border hover:opacity-90 transition cursor-pointer">
+                                Re-keying (t → t+1)
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Mathematical Formula Reference Box -->
+                    <div class="bg-navy-950/90 rounded-xl p-3 border border-slate-800 font-mono text-[11px] text-slate-300 space-y-1">
+                        <div class="text-[10px] text-slate-400 uppercase">Математическая модель непрерывности состояний CASK:</div>
+                        <div>1) Encode(C_t, T_t, P_t) = len(C_t)||C_t || len(T_t)||T_t || len(P_t)||P_t</div>
+                        <div>2) C*_t = H(C*_{t-1} || Encode(C_t, T_t, P_t)) &nbsp;·&nbsp; 3) PRK_t = HKDF-Extract(Salt_t, S_1 || S_2 [|| S_3])</div>
+                        <div>4) K_0 = HKDF-Expand(PRK_t, C*_t || "CASK-MASTER", L) → {K_enc, K_auth, K_confirm}</div>
+                    </div>
+
+                    <!-- 5 Stages Container -->
+                    <div id="p2CaskStagesContainer" class="space-y-3">
+                        <!-- Rendered dynamically -->
+                    </div>
+                </div>
+
+                <!-- Right 5 cols: Cyberattack Defense Simulator & Properties Matrix -->
+                <div class="xl:col-span-5 space-y-6">
+                    <!-- Attack Simulation Panel -->
+                    <div class="glass-panel rounded-2xl p-4 sm:p-5 space-y-4">
+                        <div class="flex items-center justify-between pb-3 border-b border-slate-800">
+                            <div>
+                                <h3 class="text-base font-bold text-white">Тестирование устойчивости к кибератакам</h3>
+                                <p class="text-xs text-slate-400 mt-0.5">Проверка механизмов Context Integrity Gate и Session State Continuity</p>
+                            </div>
+                            <button id="p2ResetAttackBtn" onclick="clearCaskAttack()" class="hidden text-xs font-mono accent-text hover:underline cursor-pointer">
+                                Сбросить атаку
+                            </button>
+                        </div>
+
+                        <div class="space-y-2.5">
+                            <button onclick="runCaskAttack('downgrade')" class="w-full p-3 rounded-xl bg-rose-950/35 hover:bg-rose-950/55 border border-rose-500/35 text-left transition cursor-pointer">
+                                <div class="flex items-center justify-between">
+                                    <span class="text-xs font-mono font-bold text-rose-300">Атака 1: Downgrade-атака (Отбрасывание S2)</span>
+                                    <span class="text-[10px] font-mono px-2 py-0.5 rounded bg-rose-500/20 text-rose-300">Downgrade Resistance</span>
+                                </div>
+                                <p class="text-[11px] text-slate-400 mt-1">
+                                    Злоумышленник удаляет постквантовый секрет ML-KEM (S2), пытаясь принудить узел к классическому режиму.
+                                </p>
+                            </button>
+
+                            <button onclick="runCaskAttack('replay')" class="w-full p-3 rounded-xl bg-amber-950/35 hover:bg-amber-950/55 border border-amber-500/35 text-left transition cursor-pointer">
+                                <div class="flex items-center justify-between">
+                                    <span class="text-xs font-mono font-bold text-amber-300">Атака 2: Replay / Откат состояния сессии (t-1)</span>
+                                    <span class="text-[10px] font-mono px-2 py-0.5 rounded bg-amber-500/20 text-amber-300">State Continuity</span>
+                                </div>
+                                <p class="text-[11px] text-slate-400 mt-1">
+                                    Попытка повторно использовать транскрипт предыдущей эпохи (t-1) при обновлении сессионных ключей.
+                                </p>
+                            </button>
+
+                            <button onclick="runCaskAttack('mitm')" class="w-full p-3 rounded-xl bg-purple-950/35 hover:bg-purple-950/55 border border-purple-500/35 text-left transition cursor-pointer">
+                                <div class="flex items-center justify-between">
+                                    <span class="text-xs font-mono font-bold text-purple-300">Атака 3: MITM подмена политики / границ полей</span>
+                                    <span class="text-[10px] font-mono px-2 py-0.5 rounded bg-purple-500/20 text-purple-300">Context Binding</span>
+                                </div>
+                                <p class="text-[11px] text-slate-400 mt-1">
+                                    Незаметная модификация OID алгоритма или коллизия границ полей в параметрах сессии.
+                                </p>
+                            </button>
+                        </div>
+
+                        <div id="p2AttackFeedback" class="hidden rounded-xl p-3.5 text-xs font-mono border"></div>
+                    </div>
+
+                    <!-- Security Properties Checklist -->
+                    <div class="glass-panel rounded-2xl p-4 sm:p-5 space-y-3">
+                        <h3 class="text-sm font-bold text-white">Целевые свойства безопасности CASK</h3>
+                        <div class="grid grid-cols-1 gap-2 text-xs">
+                            <div class="bg-navy-950/80 p-2.5 rounded-xl border border-slate-800 flex items-center justify-between">
+                                <span class="font-mono text-slate-200">Key Separation</span>
+                                <span class="text-[11px] font-mono text-emerald-400">Независимые K_enc, K_auth, K_confirm</span>
+                            </div>
+                            <div class="bg-navy-950/80 p-2.5 rounded-xl border border-slate-800 flex items-center justify-between">
+                                <span class="font-mono text-slate-200">Context & Policy Binding</span>
+                                <span class="text-[11px] font-mono text-emerald-400">Инъективное Encode(C, T, P)</span>
+                            </div>
+                            <div class="bg-navy-950/80 p-2.5 rounded-xl border border-slate-800 flex items-center justify-between">
+                                <span class="font-mono text-slate-200">Hybrid Resilience</span>
+                                <span class="text-[11px] font-mono text-emerald-400">Стойкость при взломе S1 или S2</span>
+                            </div>
+                            <div class="bg-navy-950/80 p-2.5 rounded-xl border border-slate-800 flex items-center justify-between">
+                                <span class="font-mono text-slate-200">Forward Secrecy (PFS)</span>
+                                <span class="text-[11px] font-mono text-emerald-400">Эфемерные ключи + Re-keying</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ===================================================================== -->
+        <!-- PAGE 3: СРАВНЕНИЕ ДО И ПОСЛЕ МИГРАЦИИ (КРИПТОГРАФИЯ И ШИФРОВАНИЕ)     -->
+        <!-- ===================================================================== -->
+        <section id="view-page3" class="hidden space-y-6">
+            <!-- Top Encryption Sandbox Header -->
+            <div class="glass-panel rounded-2xl p-4 sm:p-5 space-y-4">
+                <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-3 border-b border-slate-800">
+                    <div>
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <span class="px-2 py-0.5 text-[11px] font-mono font-semibold rounded bg-violet-500/15 text-violet-300 border border-violet-500/30">
+                                МОДУЛЬ 3 · СТЕНДОВОЕ ШИФРОВАНИЕ И МЕТРИКИ ДО / ПОСЛЕ
+                            </span>
+                            <h2 class="text-base sm:text-lg font-bold text-white">
+                                Сравнение криптографической обработки данных ДО и ПОСЛЕ перехода на CASK
+                            </h2>
+                        </div>
+                        <p class="text-xs text-slate-400 mt-1">
+                            Реальное шифрование полезной нагрузки выбранного стенда через Web Crypto API (AES-256-GCM / HKDF-SHA256) и количественное сравнение параметров
+                        </p>
+                    </div>
+
+                    <div class="flex flex-wrap items-center gap-2">
+                        <select id="p3PresetSelect" onchange="selectP3Preset(this.value)" class="bg-navy-900 text-xs font-mono text-slate-200 border border-slate-700 rounded-xl px-3 py-2 focus:outline-none cursor-pointer">
+                            <!-- Populated per testbed -->
+                        </select>
+                        <button onclick="runBeforeAfterCrypto()" class="px-4 py-2 rounded-xl text-xs font-semibold bg-gradient-to-r from-violet-500 to-cyan-500 hover:from-violet-400 hover:to-cyan-400 text-white shadow-lg shadow-violet-500/20 transition flex items-center gap-1.5 cursor-pointer">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
+                            <span>Выполнить шифрование ДО и ПОСЛЕ</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Plaintext Payload Editor -->
+                <div class="bg-navy-950/85 rounded-xl p-3 border border-slate-800">
+                    <div class="flex items-center justify-between mb-1.5">
+                        <span class="text-[11px] font-mono uppercase text-slate-400">Открытые данные стенда (Plaintext Payload):</span>
+                        <span id="p3PayloadSizeBadge" class="text-[11px] font-mono accent-text">0 байт</span>
+                    </div>
+                    <textarea id="p3PlaintextInput" rows="2" oninput="runBeforeAfterCrypto()" class="w-full bg-navy-900/90 text-xs font-mono text-slate-200 rounded-lg p-2.5 border border-slate-700/80 focus:outline-none focus:border-cyan-400 resize-y"></textarea>
+                </div>
+
+                <!-- Side-by-Side Comparison: BEFORE vs AFTER -->
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                    <!-- BEFORE (Classical Legacy) -->
+                    <div id="p3BeforeCard" class="rounded-2xl p-4 bg-rose-950/15 border border-rose-500/35 space-y-3">
+                        <!-- Rendered dynamically -->
+                    </div>
+
+                    <!-- AFTER (Hybrid CASK PQC) -->
+                    <div id="p3AfterCard" class="rounded-2xl p-4 bg-emerald-950/15 border border-emerald-500/35 space-y-3">
+                        <!-- Rendered dynamically -->
+                    </div>
+                </div>
+            </div>
+
+            <!-- Quantitative SVG/Canvas Comparison Charts -->
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <!-- Chart 1: Key & Ciphertext Sizes (Bytes) -->
+                <div class="glass-panel rounded-2xl p-4 sm:p-5 space-y-3">
+                    <div>
+                        <h3 class="text-sm font-bold text-white">1. Размеры ключей и шифротекстов (байт)</h3>
+                        <p class="text-[11px] text-slate-400">Сравнение RSA-2048, X25519, ML-KEM-768 и ML-DSA-65</p>
+                    </div>
+                    <div id="chartKeySizes" class="space-y-3 pt-2 font-mono text-xs">
+                        <!-- Rendered dynamically -->
+                    </div>
+                </div>
+
+                <!-- Chart 2: Classical vs Quantum Security Bits -->
+                <div class="glass-panel rounded-2xl p-4 sm:p-5 space-y-3">
+                    <div>
+                        <h3 class="text-sm font-bold text-white">2. Криптографическая стойкость (бит)</h3>
+                        <p class="text-[11px] text-slate-400">Классическая стойкость против квантовой (алгоритм Шора)</p>
+                    </div>
+                    <div id="chartSecurityBits" class="space-y-3 pt-2 font-mono text-xs">
+                        <!-- Rendered dynamically -->
+                    </div>
+                </div>
+
+                <!-- Chart 3: Infrastructure PQC-RI Score Before vs After -->
+                <div class="glass-panel rounded-2xl p-4 sm:p-5 space-y-3">
+                    <div>
+                        <h3 class="text-sm font-bold text-white">3. Индекс готовности PQC-RI стенда</h3>
+                        <p class="text-[11px] text-slate-400">Снимок ДО миграции против текущего состояния стенда</p>
+                    </div>
+                    <div id="chartPqcriCompare" class="space-y-4 pt-2 font-mono text-xs">
+                        <!-- Rendered dynamically -->
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ===================================================================== -->
+        <!-- PAGE 4: ЖУРНАЛ ИЗМЕНЕНИЙ И АРХИТЕКТУРНЫЙ ДИФФ (ЧТО ИЗМЕНЕНО)          -->
+        <!-- ===================================================================== -->
+        <section id="view-page4" class="hidden space-y-6">
+            <!-- Section A: Node-by-Node Diff Table -->
+            <div class="glass-panel rounded-2xl p-4 sm:p-5 space-y-4">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-800">
+                    <div>
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <span class="px-2 py-0.5 text-[11px] font-mono font-semibold rounded bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                                МОДУЛЬ 4 · АРХИТЕКТУРНЫЙ ДИФФ И ЖУРНАЛ ИЗМЕНЕНИЙ
+                            </span>
+                            <h2 class="text-base sm:text-lg font-bold text-white">
+                                Сводка архитектурных изменений по узлам активного стенда
+                            </h2>
+                        </div>
+                        <p class="text-xs text-slate-400 mt-1">
+                            Детальное сравнение алгоритмов, OID, индекса готовности R_i и сетевого оверхеда для каждого узла инфраструктуры
+                        </p>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <button onclick="runPriorityMigration()" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-emerald-500 hover:bg-emerald-400 text-navy-950 transition cursor-pointer">
+                            Мигрировать все узлы
+                        </button>
+                    </div>
+                </div>
+
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse text-xs">
+                        <thead>
+                            <tr class="border-b border-slate-800 text-slate-400 font-mono text-[11px]">
+                                <th class="py-2.5 px-2">Узел стенда</th>
+                                <th class="py-2.5 px-2">Было (Алгоритм и OID ДО)</th>
+                                <th class="py-2.5 px-2">Стало (Профиль CASK и OID ПОСЛЕ)</th>
+                                <th class="py-2.5 px-2 text-center">R_i (ДО → ПОСЛЕ)</th>
+                                <th class="py-2.5 px-2 text-center">Оверхед пакета</th>
+                                <th class="py-2.5 px-2 text-center">Статус</th>
+                                <th class="py-2.5 px-2 text-right">Управление</th>
+                            </tr>
+                        </thead>
+                        <tbody id="p4NodeDiffTableBody" class="divide-y divide-slate-800/70 font-mono">
+                            <!-- Rendered dynamically -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Section B: Protocol & Configuration Diff (Side-by-Side Code Diff) -->
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <!-- Config Diff 1: TLS / OpenSSL Provider Configuration -->
+                <div class="glass-panel rounded-2xl p-4 sm:p-5 space-y-3">
+                    <div class="flex items-center justify-between pb-2 border-b border-slate-800">
+                        <h3 class="text-sm font-bold text-white">1. Конфигурация TLS 1.3 и криптопровайдера (OpenSSL / Nginx)</h3>
+                        <span class="text-[11px] font-mono accent-text">crypto_provider.cnf</span>
+                    </div>
+                    <div class="bg-navy-950/95 rounded-xl p-3 border border-slate-800 font-mono text-[11px] space-y-1 overflow-x-auto">
+                        <div class="text-slate-500"># Сравнение конфигурации криптографического шлюза</div>
+                        <div class="bg-rose-950/40 text-rose-300 px-2 py-0.5 rounded">- ssl_protocols TLSv1.2 TLSv1.3;</div>
+                        <div class="bg-rose-950/40 text-rose-300 px-2 py-0.5 rounded">- ssl_ciphers ECDHE-RSA-AES128-GCM-SHA256:AES256-SHA;</div>
+                        <div class="bg-rose-950/40 text-rose-300 px-2 py-0.5 rounded">- ssl_ecdh_curve prime256v1;</div>
+                        <div class="bg-rose-950/40 text-rose-300 px-2 py-0.5 rounded">- pqc_hybrid_enforcement = off;</div>
+                        <div class="h-1"></div>
+                        <div class="bg-emerald-950/45 text-emerald-300 px-2 py-0.5 rounded">+ ssl_protocols TLSv1.3;</div>
+                        <div class="bg-emerald-950/45 text-emerald-300 px-2 py-0.5 rounded">+ ssl_conf_command Providers default oqsprovider uzdst_prov;</div>
+                        <div class="bg-emerald-950/45 text-emerald-300 px-2 py-0.5 rounded">+ ssl_conf_command Groups X25519MLKEM768:SecP256r1MLKEM768;</div>
+                        <div class="bg-emerald-950/45 text-emerald-300 px-2 py-0.5 rounded">+ cask_policy_oid_binding = "1.2.860.1.1.2.2+2.16.840.1.101.3.4.4.2";</div>
+                        <div class="bg-emerald-950/45 text-emerald-300 px-2 py-0.5 rounded">+ cask_context_integrity_gate = strict;</div>
+                    </div>
+                </div>
+
+                <!-- Config Diff 2: Key Derivation Schedule (Standard HKDF vs CASK) -->
+                <div class="glass-panel rounded-2xl p-4 sm:p-5 space-y-3">
+                    <div class="flex items-center justify-between pb-2 border-b border-slate-800">
+                        <h3 class="text-sm font-bold text-white">2. Конвейер выработки ключей (Standard HKDF vs CASK)</h3>
+                        <span class="text-[11px] font-mono accent-text">cask_key_schedule.py</span>
+                    </div>
+                    <div class="bg-navy-950/95 rounded-xl p-3 border border-slate-800 font-mono text-[11px] space-y-1 overflow-x-auto">
+                        <div class="text-slate-500"># Модернизация функции формирования сессионных ключей</div>
+                        <div class="bg-rose-950/40 text-rose-300 px-2 py-0.5 rounded">- prk = hkdf_extract(salt, s_classic)</div>
+                        <div class="bg-rose-950/40 text-rose-300 px-2 py-0.5 rounded">- session_key = hkdf_expand(prk, b"tls13 derived", 32)</div>
+                        <div class="bg-rose-950/40 text-rose-300 px-2 py-0.5 rounded">- # Нет проверки состава источников, политики P и цепочки состояний</div>
+                        <div class="h-1"></div>
+                        <div class="bg-emerald-950/45 text-emerald-300 px-2 py-0.5 rounded">+ encoded_ctx = injective_encode(context_C, transcript_T, policy_P)</div>
+                        <div class="bg-emerald-950/45 text-emerald-300 px-2 py-0.5 rounded">+ c_star_t = sha256(c_star_prev + encoded_ctx)  # State Continuity</div>
+                        <div class="bg-emerald-950/45 text-emerald-300 px-2 py-0.5 rounded">+ assert context_integrity_gate(s_classic, s_mlkem, policy_P)</div>
+                        <div class="bg-emerald-950/45 text-emerald-300 px-2 py-0.5 rounded">+ prk_t = hkdf_extract(salt_t, s_classic + s_mlkem + psk)</div>
+                        <div class="bg-emerald-950/45 text-emerald-300 px-2 py-0.5 rounded">+ k0 = hkdf_expand(prk_t, c_star_t + b"CASK-MASTER", 32)</div>
+                        <div class="bg-emerald-950/45 text-emerald-300 px-2 py-0.5 rounded">+ k_enc, k_auth, k_confirm = derive_separated_keys(k0)</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Section C: Regulatory & Architectural Compliance Matrix + Live Event Log -->
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                <!-- Compliance Matrix (7 cols) -->
+                <div class="lg:col-span-7 glass-panel rounded-2xl p-4 sm:p-5 space-y-3">
+                    <h3 class="text-sm sm:text-base font-bold text-white">Регуляторная и архитектурная таблица соответствия</h3>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left border-collapse text-xs">
+                            <thead>
+                                <tr class="border-b border-slate-800 text-slate-400 font-mono text-[11px]">
+                                    <th class="py-2 pr-2">Стандарт / Фреймворк</th>
+                                    <th class="py-2 px-2">Область регулирования</th>
+                                    <th class="py-2 pl-2">Реализация в платформе PQC-RI + CASK</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-800/70">
+                                <tr>
+                                    <td class="py-2.5 pr-2 font-mono font-semibold accent-text">NIST FIPS 203 (ML-KEM)</td>
+                                    <td class="py-2.5 px-2 text-slate-300">Постквантовая инкапсуляция ключей на решетках (MLWE)</td>
+                                    <td class="py-2.5 pl-2 text-slate-400">Источник S2 в CASK (ML-KEM-768 / 1024, PK 1184/1568 Б)</td>
+                                </tr>
+                                <tr>
+                                    <td class="py-2.5 pr-2 font-mono font-semibold accent-text">NIST FIPS 204 / 205</td>
+                                    <td class="py-2.5 px-2 text-slate-300">Постквантовые цифровые подписи (ML-DSA, SLH-DSA)</td>
+                                    <td class="py-2.5 pl-2 text-slate-400">Аутентификация узлов и верификация реестров CBOM</td>
+                                </tr>
+                                <tr>
+                                    <td class="py-2.5 pr-2 font-mono font-semibold text-emerald-400">O'zDSt 1092 / 1106</td>
+                                    <td class="py-2.5 px-2 text-slate-300">Национальные стандарты ЭЦП и хэширования РУз</td>
+                                    <td class="py-2.5 pl-2 text-slate-400">Источник S1 и привязка OID в политике P (Crypto-Agility)</td>
+                                </tr>
+                                <tr>
+                                    <td class="py-2.5 pr-2 font-mono font-semibold text-amber-300">IETF Hybrid KEX / TLS 1.3</td>
+                                    <td class="py-2.5 px-2 text-slate-300">Гибридный обмен ключами в переходный период</td>
+                                    <td class="py-2.5 pl-2 text-slate-400">Двухступенчатый KDF + Context Integrity Gate + State Chain</td>
+                                </tr>
+                                <tr>
+                                    <td class="py-2.5 pr-2 font-mono font-semibold text-purple-300">NIST IR 8547 / Теорема Моска</td>
+                                    <td class="py-2.5 px-2 text-slate-300">Управление рисками миграции и защита от HNDL</td>
+                                    <td class="py-2.5 pl-2 text-slate-400">Временной коэффициент T_i = min(1, Z / (X_i + Y_i))</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Live Migration & Audit Log (5 cols) -->
+                <div class="lg:col-span-5 glass-panel rounded-2xl p-4 sm:p-5 flex flex-col">
+                    <div class="flex items-center justify-between pb-2.5 border-b border-slate-800">
+                        <div class="flex items-center gap-2">
+                            <span class="w-2 h-2 rounded-full bg-emerald-400 pulse-dot"></span>
+                            <h3 class="text-sm font-bold text-white">Хронология изменений стенда</h3>
+                        </div>
+                        <button onclick="clearEventLog()" class="text-xs font-mono text-slate-400 hover:text-white cursor-pointer">Очистить</button>
+                    </div>
+                    <div id="p4AuditLogList" class="mt-3 bg-navy-950/90 rounded-xl p-3 border border-slate-800 h-60 overflow-y-auto font-mono text-xs space-y-2">
+                        <!-- Rendered dynamically -->
+                    </div>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <script>
+        // =========================================================================
+        // 1. REAL-WORLD CRYPTOGRAPHIC SPECIFICATIONS (NIST FIPS 203/204/205 & O'zDSt)
+        // =========================================================================
+        const REAL_ALGORITHMS = [
+            {
+                name: 'ML-KEM-512 (FIPS 203 / Kyber512)',
+                category: 'pqc',
+                type: 'KEM (Модульные решетки MLWE)',
+                pkBytes: 800,
+                skBytes: 1632,
+                ctOrSigBytes: 768,
+                ssBytes: 32,
+                classicBits: 128,
+                quantumBits: 128,
+                nistLevel: 'NIST Level 1',
+                oid: '2.16.840.1.101.3.4.4.1'
+            },
+            {
+                name: 'ML-KEM-768 (FIPS 203 / Kyber768)',
+                category: 'pqc',
+                type: 'KEM (Модульные решетки MLWE)',
+                pkBytes: 1184,
+                skBytes: 2400,
+                ctOrSigBytes: 1088,
+                ssBytes: 32,
+                classicBits: 192,
+                quantumBits: 192,
+                nistLevel: 'NIST Level 3',
+                oid: '2.16.840.1.101.3.4.4.2'
+            },
+            {
+                name: 'ML-KEM-1024 (FIPS 203 / Kyber1024)',
+                category: 'pqc',
+                type: 'KEM (Модульные решетки MLWE)',
+                pkBytes: 1568,
+                skBytes: 3168,
+                ctOrSigBytes: 1568,
+                ssBytes: 32,
+                classicBits: 256,
+                quantumBits: 256,
+                nistLevel: 'NIST Level 5',
+                oid: '2.16.840.1.101.3.4.4.3'
+            },
+            {
+                name: 'ML-DSA-65 (FIPS 204 / Dilithium3)',
+                category: 'pqc',
+                type: 'Цифровая подпись (Решетки)',
+                pkBytes: 1952,
+                skBytes: 4032,
+                ctOrSigBytes: 3309,
+                ssBytes: null,
+                classicBits: 192,
+                quantumBits: 192,
+                nistLevel: 'NIST Level 3',
+                oid: '2.16.840.1.101.3.4.3.18'
+            },
+            {
+                name: 'SLH-DSA-SHA2-128s (FIPS 205 / SPHINCS+)',
+                category: 'pqc',
+                type: 'Цифровая подпись (Хэш-деревья)',
+                pkBytes: 32,
+                skBytes: 64,
+                ctOrSigBytes: 7856,
+                ssBytes: null,
+                classicBits: 128,
+                quantumBits: 128,
+                nistLevel: 'NIST Level 1',
+                oid: '2.16.840.1.101.3.4.3.20'
+            },
+            {
+                name: 'RSA-2048 (PKCS#1 v1.5 / OAEP)',
+                category: 'classic',
+                type: 'Классический KEX / Подпись',
+                pkBytes: 256,
+                skBytes: 1192,
+                ctOrSigBytes: 256,
+                ssBytes: 32,
+                classicBits: 112,
+                quantumBits: 0,
+                nistLevel: 'Уязвим (Алгоритм Шора)',
+                oid: '1.2.840.113549.1.1.1'
+            },
+            {
+                name: 'ECDH X25519 / NIST P-256',
+                category: 'classic',
+                type: 'Эллиптические кривые (ECDH)',
+                pkBytes: 32,
+                skBytes: 32,
+                ctOrSigBytes: 32,
+                ssBytes: 32,
+                classicBits: 128,
+                quantumBits: 0,
+                nistLevel: 'Уязвим (Алгоритм Шора)',
+                oid: '1.3.101.110'
+            },
+            {
+                name: "O'zDSt 1092:2009 / 1106:2009",
+                category: 'classic',
+                type: 'Национальный стандарт ЭЦП / Хэш',
+                pkBytes: 64,
+                skBytes: 32,
+                ctOrSigBytes: 64,
+                ssBytes: 32,
+                classicBits: 128,
+                quantumBits: 0,
+                nistLevel: 'Гибрид-готов через CASK',
+                oid: '1.2.860.1.1.2.2'
+            }
+        ];
+
+        const CASK_POLICIES = {
+            hybrid_nat: {
+                id: 'hybrid_nat',
+                label: "Hybrid: O'zDSt + ML-KEM-768",
+                oidCombo: "1.2.860.1.1.2.2 + 2.16.840.1.101.3.4.4.2",
+                requirePqc: true,
+                requireNat: true,
+                pkTotalBytes: 64 + 1184,
+                ctTotalBytes: 64 + 1088,
+                handshakeBytes: 2680,
+                latencyMs: 1.85,
+                quantumBits: 192,
+                nistBadge: 'NIST Level 3 (192-bit quantum)'
+            },
+            hybrid_nist: {
+                id: 'hybrid_nist',
+                label: 'NIST Hybrid: X25519 + ML-KEM-768',
+                oidCombo: '1.3.101.110 + 2.16.840.1.101.3.4.4.2',
+                requirePqc: true,
+                requireNat: false,
+                pkTotalBytes: 32 + 1184,
+                ctTotalBytes: 32 + 1088,
+                handshakeBytes: 2540,
+                latencyMs: 1.62,
+                quantumBits: 192,
+                nistBadge: 'NIST Level 3 (192-bit quantum)'
+            },
+            strict_level5: {
+                id: 'strict_level5',
+                label: "Sovereign Level 5: O'zDSt + ML-KEM-1024",
+                oidCombo: "1.2.860.1.1.2.2 + 2.16.840.1.101.3.4.4.3",
+                requirePqc: true,
+                requireNat: true,
+                pkTotalBytes: 64 + 1568,
+                ctTotalBytes: 64 + 1568,
+                handshakeBytes: 3420,
+                latencyMs: 2.18,
+                quantumBits: 256,
+                nistBadge: 'NIST Level 5 (256-bit quantum)'
+            }
+        };
+
+        // =========================================================================
+        // 2. THREE REALISTIC DIGITAL INFRASTRUCTURE TESTBEDS
+        // =========================================================================
+        const TESTBEDS = {
+            fintech: {
+                id: 'fintech',
+                name: 'Финтех и банковский процессинг (FinTech Core)',
+                subtitle: 'Межбанковский клиринг ISO 20022, HSM-хранилище ключей, Core Ledger и OpenBanking API',
+                legacyAlg: 'RSA-2048 + AES-128-CBC',
+                legacyWireBytes: 1420,
+                legacyLatencyMs: 1.10,
+                defaultNodeId: 'payment-gw',
+                presets: [
+                    {
+                        title: 'Платежное поручение ISO 20022 (pacs.008)',
+                        payload: '{"msgId":"UZ-2026-99104","debitBank":"00440","creditBank":"01125","amount":"850000000.00","currency":"UZS","clearing":"RTGS-UZ"}'
+                    },
+                    {
+                        title: 'Запрос авторизации HSM / OpenBanking',
+                        payload: '{"clientId":"fin_partner_07","grant":"payments:execute","hsmSlot":"SLOT_04_UZDST","nonce":"8f3a91c2e40b"}'
+                    }
+                ],
+                nodes: [
+                    { id: 'payment-gw', name: 'Payment Gateway (Платежный шлюз)', alg: 'TLS 1.2 · RSA-2048 + AES-128-CBC', oid: '1.2.840.113549.1.1.1', C: 0.2, A: 0.55, X: 15, Y: 1.5, K: 5, status: 'vulnerable', wireBefore: 1420 },
+                    { id: 'core-ledger', name: 'Core Ledger DB (Главная книга счетов)', alg: 'AES-128-CBC + RSA-2048 Key Wrap', oid: '2.16.840.1.101.3.4.1.2', C: 0.2, A: 0.40, X: 25, Y: 2.0, K: 5, status: 'vulnerable', wireBefore: 1380 },
+                    { id: 'hsm-vault', name: 'HSM Key Vault (Криптохранилище)', alg: "RSA-4096 + O'zDSt 1092:2009", oid: '1.2.860.1.1.2.2', C: 0.2, A: 0.35, X: 30, Y: 2.5, K: 5, status: 'vulnerable', wireBefore: 1640 },
+                    { id: 'openbanking-api', name: 'OpenBanking API Gateway', alg: 'TLS 1.3 · ECDHE-ECDSA-P256', oid: '1.2.840.10045.3.1.7', C: 0.5, A: 0.75, X: 7, Y: 1.0, K: 4, status: 'transitional', wireBefore: 1180 },
+                    { id: 'sso-auth', name: 'Internal SSO & Token Service', alg: 'JWT RS256 (RSA-2048)', oid: '1.2.840.113549.1.1.11', C: 0.2, A: 0.65, X: 10, Y: 1.0, K: 4, status: 'vulnerable', wireBefore: 1290 },
+                    { id: 'info-portal', name: 'Публичный информационный портал', alg: 'TLS 1.3 · X25519 + AES-256-GCM', oid: '1.3.101.110', C: 0.5, A: 0.85, X: 1, Y: 0.5, K: 1, status: 'transitional', wireBefore: 1120 }
+                ]
+            },
+            egov: {
+                id: 'egov',
+                name: "Государственный портал и ЭДО (E-Gov & O'zDSt)",
+                subtitle: "Национальный PKI, Единый реестр граждан, межведомственный VPN и шина Tax & Soliq",
+                legacyAlg: "O'zDSt 1092 + RSA-2048",
+                legacyWireBytes: 1510,
+                legacyLatencyMs: 1.18,
+                defaultNodeId: 'nat-pki',
+                presets: [
+                    {
+                        title: 'Межведомственный запрос ЕПИГУ (ПИНФЛ)',
+                        payload: '<GovRequest><Pinfl>31405980240019</Pinfl><Service>CivilRegistryExtract</Service><NationalOID>1.2.860.1.1.2.2</NationalOID></GovRequest>'
+                    },
+                    {
+                        title: 'Конверт квалифицированной ЭЦП документа',
+                        payload: '{"docId":"GOV-2026-4419","signAlg":"O\'zDSt 1092:2009","retentionYears":50,"securityClass":"Confidential"}'
+                    }
+                ],
+                nodes: [
+                    { id: 'nat-pki', name: 'National PKI / Шлюз ЭЦП', alg: "O'zDSt 1092:2009 + RSA-2048", oid: '1.2.860.1.1.2.2', C: 0.2, A: 0.45, X: 25, Y: 2.0, K: 5, status: 'vulnerable', wireBefore: 1510 },
+                    { id: 'citizen-db', name: 'Единый реестр физических лиц (БД)', alg: 'AES-256-CBC + RSA-2048 Wrap', oid: '2.16.840.1.101.3.4.1.42', C: 0.2, A: 0.35, X: 50, Y: 2.5, K: 5, status: 'vulnerable', wireBefore: 1450 },
+                    { id: 'inter-vpn', name: 'Межведомственный VPN-шлюз (СПД)', alg: 'IKEv2 · RSA-2048 + DH Group 14', oid: '1.2.840.113549.1.3.1', C: 0.2, A: 0.50, X: 15, Y: 1.5, K: 4, status: 'vulnerable', wireBefore: 1580 },
+                    { id: 'soliq-bus', name: 'Интеграционная шина Tax & Soliq', alg: 'TLS 1.3 · ECDHE-P256 + AES-256', oid: '1.2.840.10045.3.1.7', C: 0.5, A: 0.70, X: 10, Y: 1.0, K: 4, status: 'transitional', wireBefore: 1210 },
+                    { id: 'doc-archive', name: 'Архив электронных документов', alg: 'RSA-2048 + SHA-256 (CAdES)', oid: '1.2.840.113549.1.1.11', C: 0.2, A: 0.40, X: 30, Y: 2.0, K: 3, status: 'vulnerable', wireBefore: 1360 }
+                ]
+            },
+            smartcity: {
+                id: 'smartcity',
+                name: 'Умный город и промышленный IoT (Smart City)',
+                subtitle: 'АСУ ТП энергосетей, MQTT-брокер телеметрии, периферийные шлюзы и цифровой двойник',
+                legacyAlg: 'ECDSA P-256 / MQTT TLS 1.2',
+                legacyWireBytes: 1280,
+                legacyLatencyMs: 0.96,
+                defaultNodeId: 'grid-core',
+                presets: [
+                    {
+                        title: 'Команда управления подстанцией (SCADA)',
+                        payload: '{"substation":"TSH-GRID-07","action":"LOAD_BALANCE","targetMW":48.2,"epoch":412,"integrity":"CRITICAL"}'
+                    },
+                    {
+                        title: 'Поток телеметрии транспортного узла',
+                        payload: '{"junction":"AMIR_TEMUR_04","vehiclesPerHour":1640,"signalMode":"ADAPTIVE","sensorBatch":"B-902"}'
+                    }
+                ],
+                nodes: [
+                    { id: 'grid-core', name: 'Grid & Traffic Control Core (АСУ ТП)', alg: 'ECDSA P-256 + TLS 1.2', oid: '1.2.840.10045.3.1.7', C: 0.2, A: 0.50, X: 15, Y: 1.5, K: 5, status: 'vulnerable', wireBefore: 1280 },
+                    { id: 'mqtt-broker', name: 'City Telemetry Broker (MQTT)', alg: 'MQTT TLS 1.2 · RSA-2048', oid: '1.2.840.113549.1.1.1', C: 0.2, A: 0.65, X: 5, Y: 1.0, K: 3, status: 'vulnerable', wireBefore: 1340 },
+                    { id: 'edge-gw', name: 'Edge Sensor Gateway (Периферия)', alg: 'AES-128-CCM + Static PSK', oid: '2.16.840.1.101.3.4.1.7', C: 0.2, A: 0.45, X: 3, Y: 1.0, K: 2, status: 'vulnerable', wireBefore: 980 },
+                    { id: 'twin-api', name: 'Digital Twin Analytics API', alg: 'TLS 1.3 · ECDHE-X25519', oid: '1.3.101.110', C: 0.5, A: 0.80, X: 8, Y: 1.0, K: 3, status: 'transitional', wireBefore: 1140 },
+                    { id: 'lidar-vault', name: 'Video & Lidar Archive Storage', alg: 'RSA-2048 + AES-128-CTR', oid: '1.2.840.113549.1.1.11', C: 0.2, A: 0.60, X: 7, Y: 1.0, K: 2, status: 'vulnerable', wireBefore: 1310 }
+                ]
+            },
+            healthcare: makeTestbed('healthcare', 'Здравоохранение и медицинские системы (HealthTech)', 'МИС, электронные медицинские карты, лабораторные системы и телемедицинские шлюзы', 'med-records', 'RSA-2048 + AES-256-CBC', 1460, 1.14, [
+                ['med-records', 'Электронные медицинские карты (EHR)', 'AES-256-CBC + RSA-2048 Wrap', 0.2, 0.35, 35, 2.0, 5, 1480],
+                ['hospital-pki', 'PKI и сервис подписи медицинских документов', 'RSA-2048 / ECDSA P-256', 0.2, 0.45, 25, 1.5, 5, 1510],
+                ['lab-lis', 'Лабораторная информационная система (LIS)', 'TLS 1.2 · ECDHE-RSA', 0.5, 0.65, 8, 1.0, 4, 1240],
+                ['telemed-gw', 'Шлюз телемедицинских консультаций', 'TLS 1.3 · X25519', 0.5, 0.8, 5, 0.8, 3, 1160],
+                ['imaging-store', 'Архив медицинских изображений (PACS)', 'RSA-2048 + AES-128-CTR', 0.2, 0.5, 20, 1.5, 4, 1390]
+            ]),
+            telecom: makeTestbed('telecom', 'Телекоммуникационная сеть и 5G Core (Telecom)', '5G Core, OSS/BSS, SIM/eSIM-платформа, межсетевые шлюзы и транспортная сеть', '5g-core', 'ECDH P-256 + RSA-2048', 1390, 1.02, [
+                ['5g-core', '5G Core / AMF и SMF', 'TLS 1.2 · ECDHE-P256', 0.5, 0.55, 12, 1.2, 5, 1390],
+                ['subscriber-hlr', 'HSS/UDM — база абонентов', 'AES-256 + RSA-2048 Wrap', 0.2, 0.4, 25, 2.0, 5, 1450],
+                ['sim-provision', 'Платформа SIM/eSIM Provisioning', 'RSA-2048 · PKCS#1', 0.2, 0.45, 18, 1.5, 4, 1370],
+                ['ran-controller', 'Контроллер радиодоступа RAN', 'IPsec · IKEv2 / DH14', 0.2, 0.6, 10, 1.0, 4, 1320],
+                ['oss-bss', 'OSS/BSS и биллинговый API', 'TLS 1.3 · X25519', 0.5, 0.8, 6, 0.8, 3, 1180]
+            ]),
+            education: makeTestbed('education', 'Образование и университетская инфраструктура (EduTech)', 'Студенческие реестры, LMS, университетский SSO, электронные подписи и исследовательские хранилища', 'student-db', 'RSA-2048 + TLS 1.2', 1320, 0.98, [
+                ['student-db', 'Центральный реестр студентов', 'AES-256-CBC + RSA-2048', 0.2, 0.4, 25, 1.8, 4, 1370],
+                ['university-sso', 'Университетский SSO / Identity Provider', 'JWT RS256 · RSA-2048', 0.2, 0.55, 12, 1.0, 4, 1290],
+                ['lms-platform', 'LMS и платформа онлайн-обучения', 'TLS 1.3 · ECDHE-P256', 0.5, 0.75, 7, 0.8, 3, 1190],
+                ['diploma-pki', 'Сервис цифровых дипломов и ЭЦП', 'O\'zDSt 1092:2009', 0.2, 0.45, 30, 2.0, 4, 1430],
+                ['research-storage', 'Научное файловое хранилище', 'RSA-2048 + AES-128-CTR', 0.2, 0.6, 15, 1.2, 3, 1310]
+            ]),
+            logistics: makeTestbed('logistics', 'Логистика и транспортные коридоры (Logistics)', 'Таможенные API, управление грузами, GPS/IoT-телеметрия, складские системы и электронные накладные', 'customs-gw', 'RSA-2048 + TLS 1.2', 1350, 1.06, [
+                ['customs-gw', 'Шлюз таможенного оформления', 'TLS 1.2 · RSA-2048', 0.2, 0.45, 20, 1.5, 5, 1450],
+                ['cargo-platform', 'Платформа управления грузами (TMS)', 'ECDSA P-256 + AES-256', 0.2, 0.6, 10, 1.0, 4, 1320],
+                ['gps-telemetry', 'GPS/IoT-шлюз телеметрии транспорта', 'MQTT TLS 1.2 · PSK', 0.2, 0.35, 5, 0.8, 3, 1210],
+                ['warehouse-wms', 'Складская система WMS', 'AES-128-CBC + RSA Wrap', 0.2, 0.5, 15, 1.2, 3, 1280],
+                ['e-cmr', 'Сервис электронных накладных e-CMR', 'RSA-2048 · SHA-256', 0.2, 0.55, 18, 1.4, 4, 1360]
+            ]),
+            energy: makeTestbed('energy', 'Энергетика и критическая инфраструктура (Energy)', 'SCADA, интеллектуальные счетчики, диспетчеризация, подстанции и корпоративная OT-сеть', 'scada-master', 'ECDSA P-256 + TLS 1.2', 1490, 1.22, [
+                ['scada-master', 'SCADA Master Station', 'ECDSA P-256 + TLS 1.2', 0.2, 0.4, 20, 2.0, 5, 1520],
+                ['substation-gw', 'Шлюз цифровой подстанции', 'IPsec · RSA-2048', 0.2, 0.45, 18, 1.5, 5, 1470],
+                ['smart-metering', 'AMI / интеллектуальные счетчики', 'AES-128-CCM + Static Keys', 0.2, 0.3, 12, 1.2, 4, 1260],
+                ['dispatch-api', 'Диспетчерский API и телеметрия', 'TLS 1.3 · X25519', 0.5, 0.7, 6, 0.8, 4, 1200],
+                ['ot-historian', 'OT Historian / архив событий', 'RSA-2048 + AES-256', 0.2, 0.55, 25, 1.8, 4, 1410]
+            ]),
+            manufacturing: makeTestbed('manufacturing', 'Промышленное производство и IIoT (Industry 4.0)', 'MES/ERP, PLC/SCADA, промышленный OPC UA, роботизированные линии и инженерные станции', 'mes-core', 'RSA-2048 + OPC UA Basic256Sha256', 1410, 1.12, [
+                ['mes-core', 'Manufacturing Execution System (MES)', 'TLS 1.2 · RSA-2048', 0.2, 0.5, 18, 1.5, 5, 1440],
+                ['plc-gateway', 'PLC/SCADA промышленный шлюз', 'OPC UA · Basic256Sha256', 0.2, 0.35, 20, 1.8, 5, 1490],
+                ['robot-cell', 'Контроллер роботизированной ячейки', 'ECDSA P-256 + Static Key', 0.2, 0.4, 10, 1.0, 4, 1300],
+                ['opcua-broker', 'OPC UA / IIoT брокер', 'TLS 1.2 · ECDHE-RSA', 0.5, 0.65, 8, 0.9, 4, 1260],
+                ['engineering-ws', 'Инженерные рабочие станции', 'RSA-2048 · SSH', 0.2, 0.6, 12, 1.2, 3, 1280]
+            ]),
+            cloud: makeTestbed('cloud', 'Облачная инфраструктура и дата-центр (Cloud & Data Center)', 'Kubernetes control plane, API gateway, KMS, объектное хранилище и межсервисная mesh-сеть', 'cloud-kms', 'RSA-2048 + TLS 1.2', 1440, 1.08, [
+                ['cloud-kms', 'Cloud KMS / управление ключами', 'RSA-4096 + AES-256', 0.2, 0.45, 25, 2.0, 5, 1530],
+                ['k8s-control', 'Kubernetes Control Plane', 'TLS 1.3 · ECDHE-P256', 0.5, 0.7, 8, 0.8, 5, 1320],
+                ['api-edge', 'Облачный API Gateway / WAF', 'TLS 1.2 · RSA-2048', 0.2, 0.6, 10, 1.0, 4, 1290],
+                ['object-store', 'Объектное хранилище и резервные копии', 'AES-256-GCM + RSA Wrap', 0.2, 0.55, 20, 1.5, 4, 1400],
+                ['service-mesh', 'Service Mesh / mTLS между сервисами', 'ECDHE-X25519 + ECDSA', 0.5, 0.85, 5, 0.6, 4, 1170]
+            ]),
+            defense: makeTestbed('defense', 'Оборонные и ведомственные сети (Secure Gov Network)', 'Защищённые VPN, ведомственный PKI, ситуационные центры, архивы и межсетевые шлюзы', 'secure-pki', 'O\'zDSt 1092 + RSA-4096', 1560, 1.28, [
+                ['secure-pki', 'Ведомственный PKI / корневой УЦ', 'O\'zDSt 1092:2009 + RSA-4096', 0.2, 0.35, 30, 2.5, 5, 1620],
+                ['secure-vpn', 'Защищённый межведомственный VPN', 'IKEv2 · RSA-2048 / DH14', 0.2, 0.45, 20, 1.8, 5, 1540],
+                ['command-center', 'Ситуационный и командный центр', 'TLS 1.2 · ECDHE-RSA', 0.2, 0.5, 15, 1.5, 5, 1490],
+                ['classified-archive', 'Архив документов ограниченного доступа', 'AES-256-CBC + RSA Wrap', 0.2, 0.4, 35, 2.2, 5, 1580],
+                ['interagency-bus', 'Защищённая межведомственная шина', 'TLS 1.3 · X25519', 0.5, 0.7, 8, 0.9, 4, 1280]
+            ])
+        };
+
+        // Factory for additional infrastructure testbeds (five independently scored nodes each).
+        function makeTestbed(id, name, subtitle, defaultNodeId, legacyAlg, legacyWireBytes, legacyLatencyMs, rows) {
+            return {
+                id, name, subtitle, legacyAlg, legacyWireBytes, legacyLatencyMs, defaultNodeId,
+                presets: [
+                    { title: 'Транзакция / запрос прикладной системы', payload: JSON.stringify({ system: id.toUpperCase(), requestId: 'REQ-2026-001', action: 'SECURE_EXCHANGE', algorithm: 'HYBRID_PQC', timestamp: '2026-12-01T10:00:00Z' }) },
+                    { title: 'Служебное сообщение и контекст сессии', payload: JSON.stringify({ environment: 'production-like', tenant: id, sessionEpoch: 42, integrity: 'REQUIRED', classification: 'INTERNAL' }) }
+                ],
+                nodes: rows.map(([nodeId, nodeName, alg, C, A, X, Y, K, wireBefore]) => ({
+                    id: nodeId, name: nodeName, alg, oid: alg.includes('O\'zDSt') ? '1.2.860.1.1.2.2' : (alg.includes('X25519') ? '1.3.101.110' : '1.2.840.113549.1.1.1'),
+                    C, A, X, Y, K, status: C >= 0.5 ? 'transitional' : 'vulnerable', wireBefore
+                }))
+            };
+        }
+
+        // =========================================================================
+        // 3. APPLICATION GLOBAL STATE
+        // =========================================================================
+        let state = {
+            activePage: 'page1',
+            testbedId: 'fintech',
+            Z: 10,
+            w1: 0.60,
+            w2: 0.40,
+            selectedNodeId: 'payment-gw',
+            nodes: [],
+            baselineNodes: [],
+            baselinePqcri: 0,
+            caskPolicyId: 'hybrid_nat',
+            cask: {
+                epoch: 0,
+                s1: '4f8a92c1e0b74d3a91c6e802f5a1d9c4b3782019ea4f6d12c8b093a75e1f4d20',
+                s2: '9c3e71b4a08d2f6e5c194b8a7d03e2f16a5c8b90d4e7f2a13c6b8d90e1f4a2b7',
+                psk: 'e1029384756a5b4c3d2e1f0a9b8c7d6e',
+                usePsk: true,
+                prevCommitment: '0000000000000000000000000000000000000000000000000000000000000000',
+                currentCommitment: '',
+                prk: '',
+                k0: '',
+                kEnc: '',
+                kAuth: '',
+                kConfirm: '',
+                attackMode: null
+            },
+            migrating: false,
+            logs: []
+        };
+
+        // =========================================================================
+        // 4. CRYPTOGRAPHIC ENGINE (WEB CRYPTO API SHA-256 & AES-256-GCM)
+        // =========================================================================
+        async function sha256Hex(str) {
+            const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str));
+            return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+        }
+
+        async function sha256Raw(str) {
+            return await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str));
+        }
+
+        function randomHex(bytes = 32) {
+            const arr = new Uint8Array(bytes);
+            crypto.getRandomValues(arr);
+            return Array.from(arr).map(b => b.toString(16).padStart(2, '0')).join('');
+        }
+
+        function bytesToHex(uint8Arr) {
+            return Array.from(uint8Arr).map(b => b.toString(16).padStart(2, '0')).join('');
+        }
+
+        function injectiveEncode(C, T, P) {
+            const fmt = (s) => s.length.toString().padStart(4, '0');
+            return `${fmt(C)}|${C}||${fmt(T)}|${T}||${fmt(P)}|${P}`;
+        }
+
+        async function aesGcmEncryptReal(keySeed, ivSeed, plaintext) {
+            const rawKey = await sha256Raw(keySeed);
+            const rawIv = new Uint8Array(await sha256Raw(ivSeed)).slice(0, 12);
+            const cryptoKey = await crypto.subtle.importKey('raw', rawKey, { name: 'AES-GCM' }, false, ['encrypt']);
+            const cipherBuf = await crypto.subtle.encrypt(
+                { name: 'AES-GCM', iv: rawIv, tagLength: 128 },
+                cryptoKey,
+                new TextEncoder().encode(plaintext)
+            );
+            const full = new Uint8Array(cipherBuf);
+            return {
+                ivHex: bytesToHex(rawIv),
+                ctHex: bytesToHex(full.slice(0, full.length - 16)),
+                tagHex: bytesToHex(full.slice(full.length - 16)),
+                totalBytes: full.length
+            };
+        }
+
+        // =========================================================================
+        // 5. PQC-RI FORMULA ENGINE
+        // =========================================================================
+        function evalNode(node) {
+            const T_i = Math.min(1, Math.max(0.05, state.Z / (node.X + node.Y)));
+            const base = state.w1 * node.C + state.w2 * node.A;
+            const R_i = base * T_i;
+            const riskScore = node.K * (1 - R_i);
+            const hndlSafe = (node.status === 'migrated') || (node.X + node.Y <= state.Z);
+            return { T_i, base, R_i, riskScore, hndlSafe };
+        }
+
+        function evalInfrastructure(nodesArr = state.nodes) {
+            let num = 0;
+            let den = 0;
+            let hndlSafeCount = 0;
+            let migratedCount = 0;
+            let agilitySum = 0;
+
+            nodesArr.forEach(n => {
+                const { R_i, hndlSafe } = evalNode(n);
+                num += n.K * R_i;
+                den += n.K;
+                if (hndlSafe) hndlSafeCount++;
+                if (n.status === 'migrated') migratedCount++;
+                agilitySum += n.A;
+            });
+
+            const pqcri = den > 0 ? (num / den) * 100 : 0;
+            return {
+                pqcri,
+                hndlSafeCount,
+                migratedCount,
+                totalNodes: nodesArr.length,
+                avgAgility: nodesArr.length > 0 ? agilitySum / nodesArr.length : 0
+            };
+        }
+
+        // =========================================================================
+        // 6. CASK PIPELINE COMPUTATION
+        // =========================================================================
+        async function computeCaskState() {
+            const node = state.nodes.find(n => n.id === state.selectedNodeId) || state.nodes[0];
+            const pol = CASK_POLICIES[state.caskPolicyId];
+            const atk = state.cask.attackMode;
+
+            const s1 = state.cask.s1;
+            const s2 = atk === 'downgrade' ? '' : state.cask.s2;
+            const s3 = state.cask.usePsk ? state.cask.psk : '';
+
+            const ctxC = `TB=${state.testbedId};NODE=${node.id};EPOCH=${state.cask.epoch}`;
+            const ctxT = atk === 'mitm'
+                ? `NONCE_A=4a1f;NONCE_B=9c02_MODIFIED;OID=${pol.oidCombo}`
+                : `NONCE_A=4a1f;NONCE_B=9c02;OID=${pol.oidCombo}`;
+            const ctxP = `POLICY=${pol.id};REQ_PQC=${pol.requirePqc};REQ_NAT=${pol.requireNat}`;
+
+            const encoded = injectiveEncode(ctxC, ctxT, ctxP);
+            const prevC = state.cask.epoch === 0 ? 'GENESIS_0000' : state.cask.prevCommitment;
+            const cStar = await sha256Hex(`${prevC}||${encoded}`);
+            state.cask.currentCommitment = cStar;
+
+            let gatePass = true;
+            let gateMsg = 'Политика P выполнена. Состав источников S1 + S2 криптографически подтвержден.';
+
+            if (atk === 'downgrade' && pol.requirePqc) {
+                gatePass = false;
+                gateMsg = 'BLOCKED [Downgrade Resistance]: Политика P требует постквантовый ML-KEM (S2), но получен пустой вектор!';
+            } else if (atk === 'replay') {
+                gatePass = false;
+                gateMsg = `BLOCKED [Session State Continuity]: Ожидалась эпоха t=${state.cask.epoch}, обнаружен повтор транскрипта эпохи t=${Math.max(0, state.cask.epoch - 1)}!`;
+            } else if (atk === 'mitm') {
+                gatePass = false;
+                gateMsg = 'BLOCKED [Context Integrity Gate]: Несовпадение транскрипта T_t / параметров OID. Обязательство C*_t отклонено.';
+            }
+
+            if (gatePass) {
+                const prk = await sha256Hex(`HKDF-EXTRACT::SALT_${state.cask.epoch}::${s1}||${s2}||${s3}`);
+                const k0 = await sha256Hex(`HKDF-EXPAND::${prk}::${cStar}::CASK-MASTER`);
+                state.cask.prk = prk;
+                state.cask.k0 = k0;
+                state.cask.kEnc = await sha256Hex(`HKDF-EXPAND::${k0}::ENCRYPTION::256`);
+                state.cask.kAuth = await sha256Hex(`HKDF-EXPAND::${k0}::AUTHENTICATION::256`);
+                state.cask.kConfirm = await sha256Hex(`HKDF-EXPAND::${k0}::CONFIRMATION::256`);
+            } else {
+                state.cask.prk = '00000000000000000000000000000000 (ZEROIZED)';
+                state.cask.k0 = 'ABORTED';
+                state.cask.kEnc = 'NULL_KEY';
+                state.cask.kAuth = 'NULL_KEY';
+                state.cask.kConfirm = 'VALIDATION_FAILED';
+            }
+
+            return { encoded, cStar, gatePass, gateMsg, s2 };
+        }
+
+        // =========================================================================
+        // 7. RENDERING ALL 4 PAGES
+        // =========================================================================
+        async function renderEverything() {
+            const caskResult = await computeCaskState();
+            updateTopKpis(caskResult.gatePass);
+            renderPage1();
+            renderPage2(caskResult);
+            await renderPage3();
+            renderPage4();
+        }
+
+        function updateTopKpis(gatePass) {
+            const infra = evalInfrastructure();
+            const pqEl = document.getElementById('topKpiPqcri');
+            const deltaEl = document.getElementById('topKpiDelta');
+            pqEl.textContent = `${infra.pqcri.toFixed(1)}%`;
+            pqEl.className = infra.pqcri >= 78 ? 'font-bold text-emerald-400' : (infra.pqcri >= 45 ? 'font-bold text-amber-400' : 'font-bold text-rose-400');
+
+            const diff = infra.pqcri - state.baselinePqcri;
+            if (diff > 0.4) {
+                deltaEl.classList.remove('hidden');
+                deltaEl.textContent = `+${diff.toFixed(1)}%`;
+            } else {
+                deltaEl.classList.add('hidden');
+            }
+
+            const hndlEl = document.getElementById('topKpiHndl');
+            hndlEl.textContent = `${infra.hndlSafeCount}/${infra.totalNodes}`;
+            hndlEl.className = infra.hndlSafeCount === infra.totalNodes ? 'font-bold text-emerald-400' : 'font-bold text-amber-400';
+
+            document.getElementById('topKpiEpoch').textContent = `t=${state.cask.epoch}`;
+            const gateEl = document.getElementById('topKpiGate');
+            gateEl.textContent = gatePass ? 'Gate: PASS' : 'Gate: BLOCKED';
+            gateEl.className = gatePass ? 'text-emerald-400 font-bold' : 'text-rose-400 font-bold';
+        }
+
+        // --- RENDER PAGE 1 ---
+        function renderPage1() {
+            const tb = TESTBEDS[state.testbedId];
+            const infra = evalInfrastructure();
+            document.getElementById('p1TestbedTitle').textContent = tb.name;
+            document.getElementById('p1TestbedDesc').textContent = `${tb.subtitle} · Формула: R_i = (${state.w1.toFixed(2)}·C_i + ${state.w2.toFixed(2)}·A_i) · min(1, ${state.Z}/(X_i+Y_i))`;
+
+            // 4 Summary Cards
+            document.getElementById('p1SummaryCards').innerHTML = `
+                <div class="bg-navy-950/80 rounded-xl p-3 border border-slate-800">
+                    <div class="text-[11px] font-mono text-slate-400 uppercase">Интегральный индекс PQC-RI</div>
+                    <div class="mt-1 flex items-baseline gap-2">
+                        <span class="text-2xl font-bold font-mono ${infra.pqcri >= 78 ? 'text-emerald-400' : (infra.pqcri >= 45 ? 'text-amber-400' : 'text-rose-400')}">${infra.pqcri.toFixed(1)}%</span>
+                        <span class="text-xs font-mono text-slate-400">(Было: ${state.baselinePqcri.toFixed(1)}%)</span>
+                    </div>
+                </div>
+                <div class="bg-navy-950/80 rounded-xl p-3 border border-slate-800">
+                    <div class="text-[11px] font-mono text-slate-400 uppercase">Узлы без угрозы HNDL (Моска)</div>
+                    <div class="mt-1 flex items-baseline gap-2">
+                        <span class="text-2xl font-bold font-mono ${infra.hndlSafeCount === infra.totalNodes ? 'text-emerald-400' : 'text-amber-400'}">${infra.hndlSafeCount} / ${infra.totalNodes}</span>
+                        <span class="text-xs text-slate-400">при горизонте Z=${state.Z} л.</span>
+                    </div>
+                </div>
+                <div class="bg-navy-950/80 rounded-xl p-3 border border-slate-800">
+                    <div class="text-[11px] font-mono text-slate-400 uppercase">Средняя Crypto-Agility (Ā)</div>
+                    <div class="mt-1 flex items-baseline gap-2">
+                        <span class="text-2xl font-bold font-mono accent-text">${infra.avgAgility.toFixed(2)}</span>
+                        <span class="text-xs text-slate-400">готовность провайдеров</span>
+                    </div>
+                </div>
+                <div class="bg-navy-950/80 rounded-xl p-3 border border-slate-800">
+                    <div class="text-[11px] font-mono text-slate-400 uppercase">Прогресс миграции CASK</div>
+                    <div class="mt-1 flex items-baseline gap-2">
+                        <span class="text-2xl font-bold font-mono text-emerald-400">${infra.migratedCount} / ${infra.totalNodes}</span>
+                        <span class="text-xs text-slate-400">узлов переведено</span>
+                    </div>
+                </div>
+            `;
+
+            // Topology Grid
+            const topoGrid = document.getElementById('p1TopologyGrid');
+            topoGrid.innerHTML = state.nodes.map(node => {
+                const { R_i, hndlSafe } = evalNode(node);
+                const selected = node.id === state.selectedNodeId;
+                const dot = node.status === 'migrated' ? 'bg-emerald-400' : (node.status === 'transitional' ? 'bg-amber-400' : 'bg-rose-500');
+                const badge = node.status === 'migrated'
+                    ? '<span class="px-1.5 py-0.5 text-[10px] font-mono rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">CASK PQC</span>'
+                    : (node.status === 'transitional'
+                        ? '<span class="px-1.5 py-0.5 text-[10px] font-mono rounded bg-amber-500/15 text-amber-300 border border-amber-500/30">ПЕРЕХОДНЫЙ</span>'
+                        : '<span class="px-1.5 py-0.5 text-[10px] font-mono rounded bg-rose-500/15 text-rose-300 border border-rose-500/30">УЯЗВИМ</span>');
+                return `
+                    <div onclick="selectNode('${node.id}')" class="glass-card rounded-xl p-3.5 cursor-pointer flex flex-col justify-between ${selected ? 'node-selected' : ''}">
+                        <div>
+                            <div class="flex items-start justify-between gap-2">
+                                <div class="flex items-center gap-2">
+                                    <span class="w-2.5 h-2.5 rounded-full ${dot} shrink-0"></span>
+                                    <h4 class="text-xs font-bold text-white">${node.name}</h4>
+                                </div>
+                                ${badge}
+                            </div>
+                            <p class="text-[11px] font-mono text-slate-400 mt-1.5">${node.alg}</p>
+                            <p class="text-[10px] font-mono text-slate-500 mt-0.5">OID: ${node.oid}</p>
+                        </div>
+                        <div class="mt-3 pt-2 border-t border-slate-800/80 flex items-center justify-between text-[11px] font-mono">
+                            <span class="text-slate-400">K=${node.K} · X=${node.X}л · ${hndlSafe ? '<span class="text-emerald-400">HNDL OK</span>' : '<span class="text-rose-400">Угроза HNDL</span>'}</span>
+                            <span class="font-bold ${R_i >= 0.75 ? 'text-emerald-400' : (R_i >= 0.4 ? 'text-amber-400' : 'text-rose-400')}">R_i: ${(R_i * 100).toFixed(1)}%</span>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            // Selected Node Inspector
+            const sel = state.nodes.find(n => n.id === state.selectedNodeId) || state.nodes[0];
+            const m = evalNode(sel);
+            document.getElementById('p1NodeInspector').innerHTML = `
+                <div class="flex items-start justify-between gap-2 pb-3 border-b border-slate-800">
+                    <div>
+                        <span class="text-[10px] font-mono uppercase accent-text">Инспектор выбранного узла</span>
+                        <h3 class="text-sm font-bold text-white mt-0.5">${sel.name}</h3>
+                    </div>
+                    ${sel.status !== 'migrated'
+                        ? `<button onclick="migrateNode('${sel.id}')" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-emerald-500 hover:bg-emerald-400 text-navy-950 transition cursor-pointer shrink-0">Мигрировать на CASK</button>`
+                        : `<button onclick="revertNode('${sel.id}')" class="px-3 py-1.5 rounded-xl text-xs font-mono bg-navy-800 hover:bg-navy-700 text-slate-300 border border-slate-700 transition cursor-pointer shrink-0">Откатить в ДО</button>`}
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+                    <div class="bg-navy-950/80 p-2.5 rounded-xl border border-slate-800">
+                        <div class="flex justify-between font-mono text-[11px] mb-1">
+                            <span class="text-slate-400">Срок X_i:</span>
+                            <span class="accent-text font-bold">${sel.X} л.</span>
+                        </div>
+                        <input type="range" min="1" max="50" value="${sel.X}" oninput="editNodeField('${sel.id}', 'X', this.value)" class="w-full cursor-pointer">
+                    </div>
+                    <div class="bg-navy-950/80 p-2.5 rounded-xl border border-slate-800">
+                        <div class="flex justify-between font-mono text-[11px] mb-1">
+                            <span class="text-slate-400">Гибкость A_i:</span>
+                            <span class="accent-text font-bold">${sel.A.toFixed(2)}</span>
+                        </div>
+                        <input type="range" min="10" max="100" value="${Math.round(sel.A * 100)}" oninput="editNodeField('${sel.id}', 'A', this.value / 100)" class="w-full cursor-pointer">
+                    </div>
+                    <div class="bg-navy-950/80 p-2.5 rounded-xl border border-slate-800">
+                        <div class="flex justify-between font-mono text-[11px] mb-1">
+                            <span class="text-slate-400">Критичность K_i:</span>
+                            <span class="accent-text font-bold">${sel.K}/5</span>
+                        </div>
+                        <input type="range" min="1" max="5" value="${sel.K}" oninput="editNodeField('${sel.id}', 'K', this.value)" class="w-full cursor-pointer">
+                    </div>
+                </div>
+
+                <div class="bg-navy-950/90 p-3 rounded-xl border border-slate-800 font-mono text-xs space-y-1">
+                    <div class="text-[10px] text-slate-400 uppercase">Пошаговый расчет индекса готовности R_i:</div>
+                    <div class="text-slate-200">
+                        R_i = (${state.w1.toFixed(2)} · <span class="accent-text">${sel.C.toFixed(2)}</span> + ${state.w2.toFixed(2)} · <span class="accent-text">${sel.A.toFixed(2)}</span>) · min(1, ${state.Z} / (${sel.X} + ${sel.Y}))
+                    </div>
+                    <div class="text-slate-200">
+                        R_i = ${m.base.toFixed(3)} · ${m.T_i.toFixed(3)} = <span class="font-bold accent-text">${(m.R_i * 100).toFixed(1)}%</span> &nbsp;|&nbsp; Индекс риска: <span class="text-amber-300 font-bold">${m.riskScore.toFixed(2)}</span>
+                    </div>
+                </div>
+            `;
+
+            // Priority Queue
+            const ranked = [...state.nodes].sort((a, b) => evalNode(b).riskScore - evalNode(a).riskScore);
+            document.getElementById('p1PriorityQueue').innerHTML = ranked.map((n, i) => {
+                const { R_i, riskScore } = evalNode(n);
+                return `
+                    <div onclick="selectNode('${n.id}')" class="bg-navy-950/80 hover:bg-navy-900 px-3 py-2 rounded-xl border border-slate-800 flex items-center justify-between text-xs font-mono cursor-pointer">
+                        <div class="flex items-center gap-2 truncate">
+                            <span class="text-slate-500">#${i + 1}</span>
+                            <span class="text-slate-200 truncate">${n.name}</span>
+                        </div>
+                        <div class="flex items-center gap-2 shrink-0">
+                            <span class="text-[11px] text-amber-300">Risk: ${riskScore.toFixed(2)}</span>
+                            <span class="text-[11px] ${n.status === 'migrated' ? 'text-emerald-400' : 'text-rose-400'}">${(R_i * 100).toFixed(0)}%</span>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            // Full CBOM Table
+            document.getElementById('p1CbomTableBody').innerHTML = state.nodes.map(n => {
+                const { T_i, R_i } = evalNode(n);
+                return `
+                    <tr class="hover:bg-navy-900/60">
+                        <td class="py-2.5 px-2 font-sans font-medium text-white">${n.name}</td>
+                        <td class="py-2.5 px-2 text-slate-300">${n.alg}</td>
+                        <td class="py-2.5 px-2 accent-text">${n.oid}</td>
+                        <td class="py-2.5 px-2 text-center text-slate-300">${n.C.toFixed(2)}</td>
+                        <td class="py-2.5 px-2 text-center text-slate-300">${n.A.toFixed(2)}</td>
+                        <td class="py-2.5 px-2 text-center text-slate-400">${n.X}л / ${n.Y}г</td>
+                        <td class="py-2.5 px-2 text-center text-amber-300">${T_i.toFixed(2)}</td>
+                        <td class="py-2.5 px-2 text-center text-slate-200">${n.K}</td>
+                        <td class="py-2.5 px-2 text-right font-bold ${R_i >= 0.75 ? 'text-emerald-400' : (R_i >= 0.4 ? 'text-amber-400' : 'text-rose-400')}">${(R_i * 100).toFixed(1)}%</td>
+                        <td class="py-2.5 px-2 text-right">
+                            ${n.status !== 'migrated'
+                                ? `<button onclick="migrateNode('${n.id}')" class="px-2.5 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 cursor-pointer">Мигрировать</button>`
+                                : `<span class="text-emerald-400">Готово</span>`}
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        // --- RENDER PAGE 2 ---
+        function renderP2AlgTable() {
+            const filter = document.getElementById('p2AlgFilter').value;
+            const list = REAL_ALGORITHMS.filter(a => filter === 'all' || a.category === filter);
+            document.getElementById('p2AlgTableBody').innerHTML = list.map(a => `
+                <tr class="hover:bg-navy-900/60">
+                    <td class="py-2.5 px-2 font-semibold text-white">${a.name}</td>
+                    <td class="py-2.5 px-2 font-sans text-slate-300">${a.type}</td>
+                    <td class="py-2.5 px-2 accent-text">${a.pkBytes.toLocaleString('ru-RU')} Б</td>
+                    <td class="py-2.5 px-2 text-slate-300">${a.skBytes.toLocaleString('ru-RU')} Б</td>
+                    <td class="py-2.5 px-2 text-slate-200">${a.ctOrSigBytes.toLocaleString('ru-RU')} Б</td>
+                    <td class="py-2.5 px-2 text-slate-400">${a.ssBytes ? a.ssBytes + ' Б' : 'Подпись'}</td>
+                    <td class="py-2.5 px-2">
+                        <span class="px-2 py-0.5 rounded text-[11px] ${
+                            a.quantumBits > 0
+                                ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
+                                : 'bg-rose-500/15 text-rose-300 border border-rose-500/30'
+                        }">${a.quantumBits > 0 ? a.quantumBits + ' бит (' + a.nistLevel + ')' : '0 бит (' + a.nistLevel + ')'}</span>
+                    </td>
+                    <td class="py-2.5 px-2 text-slate-400">${a.oid}</td>
+                </tr>
+            `).join('');
+        }
+
+        function renderPage2(caskResult) {
+            renderP2AlgTable();
+            const { encoded, cStar, gatePass, gateMsg, s2 } = caskResult;
+
+            document.getElementById('p2CaskStagesContainer').innerHTML = `
+                <div class="rounded-xl p-3 bg-navy-950/85 border border-slate-800 text-xs">
+                    <div class="flex items-center justify-between">
+                        <span class="font-mono font-bold accent-text">01 · INPUT · Multi-Source Secret Acquisition</span>
+                        <label class="flex items-center gap-1.5 text-[11px] font-mono text-slate-400 cursor-pointer">
+                            <input type="checkbox" ${state.cask.usePsk ? 'checked' : ''} onchange="togglePsk(this.checked)" class="rounded">
+                            <span>Включить PSK (S3)</span>
+                        </label>
+                    </div>
+                    <div class="mt-1.5 font-mono text-[11px] space-y-1 text-slate-300">
+                        <div class="truncate"><span class="text-slate-500">S1 (O'zDSt / ECDH 32 Б):</span> ${state.cask.s1}</div>
+                        <div class="truncate"><span class="text-slate-500">S2 (ML-KEM-768 32 Б):</span> ${s2 ? `<span class="text-emerald-300">${s2}</span>` : '<span class="text-rose-400 font-bold">[УДАЛЕНО АТАКУЮЩИМ]</span>'}</div>
+                    </div>
+                </div>
+
+                <div class="rounded-xl p-3 bg-navy-950/85 border border-slate-800 text-xs">
+                    <div class="flex items-center justify-between">
+                        <span class="font-mono font-bold accent-text">02 · COMMITMENT · Session Context & Continuity</span>
+                        <span class="text-[11px] font-mono text-slate-400">Эпоха t = ${state.cask.epoch}</span>
+                    </div>
+                    <div class="mt-1.5 font-mono text-[10px] text-slate-400 bg-navy-900 p-2 rounded border border-slate-800 truncate" title="${encoded}">
+                        Encode(C,T,P): <span class="text-slate-200">${encoded}</span>
+                    </div>
+                    <div class="mt-1.5 font-mono text-[11px] truncate">
+                        <span class="text-slate-500">C*_${state.cask.epoch}:</span> <span class="accent-text">${cStar}</span>
+                    </div>
+                </div>
+
+                <div class="rounded-xl p-3 border ${gatePass ? 'border-emerald-500/40 bg-emerald-950/20' : 'border-rose-500/60 bg-rose-950/35'} text-xs">
+                    <div class="flex items-center justify-between">
+                        <span class="font-mono font-bold ${gatePass ? 'text-emerald-300' : 'text-rose-300'}">03 · EXTRACTION · Context Integrity Gate</span>
+                        <span class="px-2 py-0.5 text-[10px] font-mono rounded ${gatePass ? 'bg-emerald-500/20 text-emerald-300' : 'bg-rose-500/25 text-rose-300 font-bold'}">${gatePass ? 'GATE PASS' : 'GATE BLOCKED'}</span>
+                    </div>
+                    <p class="text-[11px] mt-1 ${gatePass ? 'text-slate-300' : 'text-rose-200 font-medium'}">${gateMsg}</p>
+                    <div class="mt-1 font-mono text-[11px] text-slate-400 truncate">PRK_${state.cask.epoch}: <span class="${gatePass ? 'text-slate-200' : 'text-rose-400'}">${state.cask.prk}</span></div>
+                </div>
+
+                <div class="rounded-xl p-3 bg-navy-950/85 border border-slate-800 text-xs">
+                    <div class="flex items-center justify-between">
+                        <span class="font-mono font-bold accent-text">04 · SYNTHESIS · Key Separation (HKDF-Expand)</span>
+                        <span class="text-[10px] font-mono text-slate-400">L = 256 бит</span>
+                    </div>
+                    <div class="mt-1.5 grid grid-cols-1 sm:grid-cols-2 gap-2 font-mono text-[11px]">
+                        <div class="bg-navy-900 p-2 rounded border border-slate-800 truncate">
+                            <span class="text-slate-400">K_enc:</span> <span class="${gatePass ? 'text-emerald-300' : 'text-rose-400'}">${state.cask.kEnc}</span>
+                        </div>
+                        <div class="bg-navy-900 p-2 rounded border border-slate-800 truncate">
+                            <span class="text-slate-400">K_auth:</span> <span class="${gatePass ? 'accent-text' : 'text-rose-400'}">${state.cask.kAuth}</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="rounded-xl p-3 bg-navy-950/85 border border-slate-800 text-xs">
+                    <div class="flex items-center justify-between">
+                        <span class="font-mono font-bold accent-text">05 · VALIDATION · Key Confirmation & State Chain</span>
+                        <span class="text-[10px] font-mono ${gatePass ? 'text-emerald-400' : 'text-rose-400'}">${gatePass ? 'VERIFIED' : 'ABORTED'}</span>
+                    </div>
+                    <div class="mt-1 font-mono text-[11px] truncate text-slate-400">
+                        K_confirm: <span class="${gatePass ? 'text-slate-200' : 'text-rose-400'}">${state.cask.kConfirm}</span>
+                    </div>
+                </div>
+            `;
+        }
+
+        // --- RENDER PAGE 3 (BEFORE VS AFTER + CHARTS) ---
+        async function renderPage3() {
+            const tb = TESTBEDS[state.testbedId];
+            const pol = CASK_POLICIES[state.caskPolicyId];
+            const plain = document.getElementById('p3PlaintextInput').value || '{"data":"test"}';
+            const plainLen = new TextEncoder().encode(plain).length;
+            document.getElementById('p3PayloadSizeBadge').textContent = `${plainLen} байт`;
+
+            const legacyKey = await sha256Hex(`LEGACY_RSA2048::${tb.id}`);
+            const legacyEnc = await aesGcmEncryptReal(legacyKey.slice(0, 32), `LEGACY_IV_${tb.id}`, plain);
+
+            const caskKey = state.cask.kEnc !== 'NULL_KEY' && state.cask.kEnc
+                ? state.cask.kEnc
+                : await sha256Hex(`CASK_DEFAULT::${tb.id}`);
+            const caskEnc = await aesGcmEncryptReal(caskKey, `CASK_IV_${state.cask.epoch}_${state.cask.currentCommitment}`, plain);
+
+            document.getElementById('p3BeforeCard').innerHTML = `
+                <div class="flex items-center justify-between border-b border-rose-500/25 pb-2.5">
+                    <div class="flex items-center gap-2">
+                        <span class="px-2 py-0.5 text-[11px] font-mono font-bold rounded bg-rose-500/20 text-rose-300 border border-rose-500/40">ДО МИГРАЦИИ</span>
+                        <h3 class="text-sm font-bold text-rose-200">Классическая криптография</h3>
+                    </div>
+                    <span class="text-[11px] font-mono text-rose-400 font-bold">Квантовая стойкость: 0 бит</span>
+                </div>
+                <div class="grid grid-cols-2 gap-2 font-mono text-[11px]">
+                    <div class="bg-navy-950/85 p-2.5 rounded-xl border border-rose-500/20">
+                        <div class="text-slate-400 text-[10px]">Алгоритм KEX + Шифр:</div>
+                        <div class="text-rose-300 font-semibold mt-0.5">${tb.legacyAlg}</div>
+                    </div>
+                    <div class="bg-navy-950/85 p-2.5 rounded-xl border border-rose-500/20">
+                        <div class="text-slate-400 text-[10px]">Рукопожатие / Задержка:</div>
+                        <div class="text-slate-200 font-semibold mt-0.5">~${tb.legacyWireBytes} Б · ${tb.legacyLatencyMs.toFixed(2)} мс</div>
+                    </div>
+                </div>
+                <div class="bg-navy-950/90 p-2.5 rounded-xl border border-rose-500/20 font-mono text-[11px] space-y-1">
+                    <div><span class="text-slate-400">RSA-2048 Key Wrap:</span> <span class="text-rose-300">256 Б (Взламывается алгоритмом Шора)</span></div>
+                    <div><span class="text-slate-400">Сессионный ключ (128 бит):</span> <span class="text-slate-300">${legacyKey.slice(0, 32)}</span></div>
+                    <div><span class="text-slate-400">Привязка к политике P:</span> <span class="text-rose-400">Отсутствует (Риск HNDL)</span></div>
+                </div>
+                <div class="bg-navy-950/95 p-2.5 rounded-xl border border-rose-500/25 font-mono text-[11px]">
+                    <div class="flex justify-between text-[10px] text-slate-400 mb-1">
+                        <span>ШИФРОТЕКСТ ДО (HEX · ${legacyEnc.totalBytes} БАЙТ):</span>
+                        <span class="text-rose-400">IV: ${legacyEnc.ivHex}</span>
+                    </div>
+                    <div class="text-rose-200 break-all bg-navy-900 p-2 rounded border border-slate-800 max-h-20 overflow-y-auto">${legacyEnc.ctHex}</div>
+                </div>
+            `;
+
+            document.getElementById('p3AfterCard').innerHTML = `
+                <div class="flex items-center justify-between border-b border-emerald-500/25 pb-2.5">
+                    <div class="flex items-center gap-2">
+                        <span class="px-2 py-0.5 text-[11px] font-mono font-bold rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">ПОСЛЕ МИГРАЦИИ</span>
+                        <h3 class="text-sm font-bold text-emerald-200">Архитектура CASK Hybrid PQC</h3>
+                    </div>
+                    <span class="text-[11px] font-mono text-emerald-400 font-bold">${pol.nistBadge}</span>
+                </div>
+                <div class="grid grid-cols-2 gap-2 font-mono text-[11px]">
+                    <div class="bg-navy-950/85 p-2.5 rounded-xl border border-emerald-500/20">
+                        <div class="text-slate-400 text-[10px]">Гибридный KEX + AEAD:</div>
+                        <div class="text-emerald-300 font-semibold mt-0.5">${pol.label} + AES-256-GCM</div>
+                    </div>
+                    <div class="bg-navy-950/85 p-2.5 rounded-xl border border-emerald-500/20">
+                        <div class="text-slate-400 text-[10px]">Рукопожатие / Задержка:</div>
+                        <div class="text-slate-200 font-semibold mt-0.5">~${pol.handshakeBytes} Б · ${pol.latencyMs.toFixed(2)} мс</div>
+                    </div>
+                </div>
+                <div class="bg-navy-950/90 p-2.5 rounded-xl border border-emerald-500/20 font-mono text-[11px] space-y-1">
+                    <div><span class="text-slate-400">PK / CT Hybrid Overhead:</span> <span class="text-emerald-300">${pol.pkTotalBytes} Б PK / ${pol.ctTotalBytes} Б CT</span></div>
+                    <div><span class="text-slate-400">Ключ K_enc (256 бит):</span> <span class="text-slate-200">${caskKey.slice(0, 32)}...</span></div>
+                    <div><span class="text-slate-400">Обязательство C*_${state.cask.epoch}:</span> <span class="accent-text">${(state.cask.currentCommitment || '').slice(0, 28)}...</span></div>
+                </div>
+                <div class="bg-navy-950/95 p-2.5 rounded-xl border border-emerald-500/25 font-mono text-[11px]">
+                    <div class="flex justify-between text-[10px] text-slate-400 mb-1">
+                        <span>ШИФРОТЕКСТ ПОСЛЕ CASK (AES-256-GCM · ${caskEnc.totalBytes} БАЙТ):</span>
+                        <span class="text-emerald-400">TAG: ${caskEnc.tagHex.slice(0, 12)}...</span>
+                    </div>
+                    <div class="text-emerald-200 break-all bg-navy-900 p-2 rounded border border-slate-800 max-h-20 overflow-y-auto">${caskEnc.ctHex}</div>
+                </div>
+            `;
+
+            // Render Charts
+            const keyBars = [
+                { label: 'X25519 (Классика)', val: 32, max: 3500, color: 'bg-slate-400' },
+                { label: 'RSA-2048 (Классика)', val: 256, max: 3500, color: 'bg-rose-400' },
+                { label: 'ML-KEM-768 (PK)', val: 1184, max: 3500, color: 'bg-cyan-400' },
+                { label: 'ML-KEM-1024 (PK)', val: 1568, max: 3500, color: 'bg-emerald-400' },
+                { label: 'ML-DSA-65 (Подпись)', val: 3309, max: 3500, color: 'bg-violet-400' }
+            ];
+            document.getElementById('chartKeySizes').innerHTML = keyBars.map(b => `
+                <div>
+                    <div class="flex justify-between text-[11px] mb-1">
+                        <span class="text-slate-300">${b.label}</span>
+                        <span class="text-slate-200 font-bold">${b.val} Б</span>
+                    </div>
+                    <div class="w-full h-2.5 bg-navy-950 rounded-full overflow-hidden border border-slate-800">
+                        <div class="${b.color} h-full rounded-full" style="width: ${Math.max(4, (b.val / b.max) * 100)}%"></div>
+                    </div>
+                </div>
+            `).join('');
+
+            const secBars = [
+                { label: 'RSA-2048 (Квантовая)', val: 0, max: 256, color: 'bg-rose-500', text: '0 бит (Сломан Шором)' },
+                { label: 'ECDH P-256 (Квантовая)', val: 0, max: 256, color: 'bg-rose-500', text: '0 бит (Сломан Шором)' },
+                { label: 'ML-KEM-512 (NIST L1)', val: 128, max: 256, color: 'bg-amber-400', text: '128 бит' },
+                { label: 'ML-KEM-768 (NIST L3)', val: 192, max: 256, color: 'bg-cyan-400', text: '192 бит' },
+                { label: 'ML-KEM-1024 (NIST L5)', val: 256, max: 256, color: 'bg-emerald-400', text: '256 бит' }
+            ];
+            document.getElementById('chartSecurityBits').innerHTML = secBars.map(b => `
+                <div>
+                    <div class="flex justify-between text-[11px] mb-1">
+                        <span class="text-slate-300">${b.label}</span>
+                        <span class="${b.val === 0 ? 'text-rose-400' : 'text-emerald-300'} font-bold">${b.text}</span>
+                    </div>
+                    <div class="w-full h-2.5 bg-navy-950 rounded-full overflow-hidden border border-slate-800">
+                        <div class="${b.color} h-full rounded-full" style="width: ${Math.max(3, (b.val / b.max) * 100)}%"></div>
+                    </div>
+                </div>
+            `).join('');
+
+            const infraNow = evalInfrastructure();
+            document.getElementById('chartPqcriCompare').innerHTML = `
+                <div>
+                    <div class="flex justify-between text-[11px] mb-1">
+                        <span class="text-slate-400">Снимок ДО миграции</span>
+                        <span class="text-rose-400 font-bold">${state.baselinePqcri.toFixed(1)}%</span>
+                    </div>
+                    <div class="w-full h-3.5 bg-navy-950 rounded-full overflow-hidden border border-slate-800">
+                        <div class="bg-rose-500 h-full rounded-full transition-all duration-800" style="width: ${state.baselinePqcri}%"></div>
+                    </div>
+                </div>
+                <div>
+                    <div class="flex justify-between text-[11px] mb-1">
+                        <span class="text-slate-200">Текущее состояние стенда</span>
+                        <span class="text-emerald-400 font-bold">${infraNow.pqcri.toFixed(1)}%</span>
+                    </div>
+                    <div class="w-full h-3.5 bg-navy-950 rounded-full overflow-hidden border border-slate-800">
+                        <div class="bg-gradient-to-r from-cyan-400 to-emerald-400 h-full rounded-full transition-all duration-800" style="width: ${infraNow.pqcri}%"></div>
+                    </div>
+                </div>
+                <div class="bg-navy-950/85 p-3 rounded-xl border border-slate-800 text-[11px] space-y-1">
+                    <div class="flex justify-between">
+                        <span class="text-slate-400">Прирост готовности:</span>
+                        <span class="text-emerald-400 font-bold">+${Math.max(0, infraNow.pqcri - state.baselinePqcri).toFixed(1)}%</span>
+                    </div>
+                    <div class="flex justify-between">
+                        <span class="text-slate-400">Узлов на CASK PQC:</span>
+                        <span class="accent-text font-bold">${infraNow.migratedCount} из ${infraNow.totalNodes}</span>
+                    </div>
+                </div>
+            `;
+        }
+
+        // --- RENDER PAGE 4 (ARCHITECTURAL DIFF & CHANGELOG) ---
+        function renderPage4() {
+            const pol = CASK_POLICIES[state.caskPolicyId];
+            document.getElementById('p4NodeDiffTableBody').innerHTML = state.nodes.map((node, idx) => {
+                const baseNode = state.baselineNodes[idx] || node;
+                const rBefore = evalNode(baseNode).R_i * 100;
+                const rNow = evalNode(node).R_i * 100;
+                const deltaR = rNow - rBefore;
+                const isMig = node.status === 'migrated';
+                const wireAfter = isMig ? pol.handshakeBytes : node.wireBefore;
+                const deltaWire = wireAfter - node.wireBefore;
+
+                return `
+                    <tr class="hover:bg-navy-900/60">
+                        <td class="py-2.5 px-2 font-sans font-semibold text-white">${node.name}</td>
+                        <td class="py-2.5 px-2 text-rose-300/90">
+                            <div>${baseNode.alg}</div>
+                            <div class="text-[10px] text-slate-500">OID: ${baseNode.oid}</div>
+                        </td>
+                        <td class="py-2.5 px-2 ${isMig ? 'text-emerald-300' : 'text-slate-400'}">
+                            <div>${isMig ? 'CASK Hybrid: ' + pol.label : 'Ожидает миграции'}</div>
+                            <div class="text-[10px] text-slate-500">OID: ${isMig ? pol.oidCombo : baseNode.oid}</div>
+                        </td>
+                        <td class="py-2.5 px-2 text-center">
+                            <span class="text-rose-400">${rBefore.toFixed(0)}%</span>
+                            <span class="text-slate-500">→</span>
+                            <span class="${isMig ? 'text-emerald-400 font-bold' : 'text-amber-300'}">${rNow.toFixed(0)}%</span>
+                            ${deltaR > 0.5 ? `<span class="text-[10px] text-emerald-400 ml-1">(+${deltaR.toFixed(0)}%)</span>` : ''}
+                        </td>
+                        <td class="py-2.5 px-2 text-center text-slate-300">
+                            ${deltaWire > 0 ? `+${deltaWire} Б` : '0 Б'}
+                        </td>
+                        <td class="py-2.5 px-2 text-center">
+                            ${isMig
+                                ? '<span class="px-2 py-0.5 rounded text-[10px] bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">Мигрирован</span>'
+                                : '<span class="px-2 py-0.5 rounded text-[10px] bg-amber-500/15 text-amber-300 border border-amber-500/30">В очереди</span>'}
+                        </td>
+                        <td class="py-2.5 px-2 text-right">
+                            ${!isMig
+                                ? `<button onclick="migrateNode('${node.id}')" class="px-2.5 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/35 text-emerald-300 border border-emerald-500/40 cursor-pointer">Мигрировать</button>`
+                                : `<button onclick="revertNode('${node.id}')" class="px-2.5 py-1 rounded-lg bg-navy-800 hover:bg-navy-700 text-slate-300 border border-slate-700 cursor-pointer">Откатить</button>`}
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+
+            renderEventLogs();
+        }
+
+        // =========================================================================
+        // 8. INTERACTIVE CONTROLLERS & NAVIGATION
+        // =========================================================================
+        function switchPage(pageId) {
+            state.activePage = pageId;
+            ['page1', 'page2', 'page3', 'page4'].forEach(p => {
+                const view = document.getElementById(`view-${p}`);
+                const tab = document.getElementById(`tab-${p}`);
+                if (p === pageId) {
+                    view.classList.remove('hidden');
+                    tab.className = 'nav-tab-active px-3 py-2 rounded-xl border text-xs font-semibold text-left transition cursor-pointer flex items-center gap-2';
+                } else {
+                    view.classList.add('hidden');
+                    tab.className = 'px-3 py-2 rounded-xl border border-slate-800 bg-navy-950/60 text-slate-300 hover:text-white text-xs font-semibold text-left transition cursor-pointer flex items-center gap-2';
+                }
+            });
+            renderEverything();
+        }
+
+        function setAccent(color) {
+            if (color === 'cyan') document.documentElement.removeAttribute('data-accent');
+            else document.documentElement.setAttribute('data-accent', color);
+
+            ['cyan', 'emerald', 'violet', 'amber'].forEach(c => {
+                const btn = document.getElementById(`pal-${c}`);
+                if (btn) {
+                    btn.className = c === color
+                        ? `w-4 h-4 rounded-full bg-${c}-400 ring-2 ring-white cursor-pointer transition`
+                        : `w-4 h-4 rounded-full bg-${c}-400 opacity-60 hover:opacity-100 cursor-pointer transition`;
+                }
+            });
+        }
+
+        function switchTestbed(tbId) {
+            const tb = TESTBEDS[tbId];
+            if (!tb) return;
+            state.testbedId = tbId;
+            state.nodes = JSON.parse(JSON.stringify(tb.nodes));
+            state.baselineNodes = JSON.parse(JSON.stringify(tb.nodes));
+            state.selectedNodeId = tb.defaultNodeId;
+            state.baselinePqcri = evalInfrastructure(state.baselineNodes).pqcri;
+            state.migrating = false;
+            state.cask.epoch = 0;
+            state.cask.prevCommitment = '0000000000000000000000000000000000000000000000000000000000000000';
+            state.cask.attackMode = null;
+
+            const p3Sel = document.getElementById('p3PresetSelect');
+            p3Sel.innerHTML = tb.presets.map((p, idx) => `<option value="${idx}">${p.title}</option>`).join('');
+            document.getElementById('p3PlaintextInput').value = tb.presets[0].payload;
+
+            pushLog('info', `Активирован стенд «${tb.name}». Базовый индекс PQC-RI: ${state.baselinePqcri.toFixed(1)}%.`);
+            renderEverything();
+        }
+
+        function resetActiveTestbed() {
+            switchTestbed(state.testbedId);
+            pushLog('warn', 'Стенд сброшен в исходное состояние ДО миграции.');
+        }
+
+        function selectNode(nodeId) {
+            state.selectedNodeId = nodeId;
+            renderEverything();
+        }
+
+        function updateGlobalFormulaParams() {
+            state.Z = parseInt(document.getElementById('p1ZSlider').value, 10);
+            const w1Int = parseInt(document.getElementById('p1W1Slider').value, 10);
+            state.w1 = w1Int / 100;
+            state.w2 = +(1 - state.w1).toFixed(2);
+
+            document.getElementById('p1ZVal').textContent = `${state.Z} лет`;
+            document.getElementById('p1W1Val').textContent = state.w1.toFixed(2);
+            document.getElementById('p1W2Val').textContent = state.w2.toFixed(2);
+            state.baselinePqcri = evalInfrastructure(state.baselineNodes).pqcri;
+            renderEverything();
+        }
+
+        function editNodeField(nodeId, field, value) {
+            const node = state.nodes.find(n => n.id === nodeId);
+            if (!node) return;
+            node[field] = parseFloat(value);
+            renderEverything();
+        }
+
+        function migrateNode(nodeId) {
+            const node = state.nodes.find(n => n.id === nodeId);
+            if (!node || node.status === 'migrated') return;
+            const pol = CASK_POLICIES[state.caskPolicyId];
+
+            node.status = 'migrated';
+            node.C = 1.0;
+            node.A = Math.min(1.0, +(node.A + 0.35).toFixed(2));
+            node.Y = 0.2;
+            node.alg = `CASK Hybrid: ${pol.label}`;
+            node.oid = pol.oidCombo;
+
+            state.cask.prevCommitment = state.cask.currentCommitment || state.cask.prevCommitment;
+            state.cask.epoch += 1;
+            state.cask.s1 = randomHex(32);
+            state.cask.s2 = randomHex(32);
+            state.cask.attackMode = null;
+
+            pushLog('success', `Узел «${node.name}» переведен на CASK (${pol.label}). Эпоха сессии t=${state.cask.epoch}.`);
+            renderEverything();
+        }
+
+        function revertNode(nodeId) {
+            const idx = state.nodes.findIndex(n => n.id === nodeId);
+            if (idx === -1) return;
+            state.nodes[idx] = JSON.parse(JSON.stringify(state.baselineNodes[idx]));
+            pushLog('warn', `Узел «${state.nodes[idx].name}» возвращен в исходное состояние ДО.`);
+            renderEverything();
+        }
+
+        function runPriorityMigration() {
+            if (state.migrating) return;
+            const queue = state.nodes
+                .filter(n => n.status !== 'migrated')
+                .sort((a, b) => evalNode(b).riskScore - evalNode(a).riskScore);
+
+            if (queue.length === 0) {
+                pushLog('info', 'Все узлы текущего стенда уже переведены на постквантовую защиту CASK.');
+                return;
+            }
+
+            state.migrating = true;
+            pushLog('info', `Запущена поэтапная миграция ${queue.length} узлов по приоритету риска K_i·(1 - R_i)...`);
+
+            queue.forEach((node, i) => {
+                setTimeout(() => {
+                    state.selectedNodeId = node.id;
+                    migrateNode(node.id);
+                    if (i === queue.length - 1) {
+                        state.migrating = false;
+                        pushLog('success', 'Поэтапная миграция стенда полностью завершена.');
+                    }
+                }, (i + 1) * 900);
+            });
+        }
+
+        function changeCaskPolicy(policyId) {
+            state.caskPolicyId = policyId;
+            state.cask.attackMode = null;
+            document.getElementById('p2AttackFeedback').classList.add('hidden');
+            document.getElementById('p2ResetAttackBtn').classList.add('hidden');
+            pushLog('info', `Выбрана политика безопасности CASK: ${CASK_POLICIES[policyId].label}.`);
+            renderEverything();
+        }
+
+        function togglePsk(checked) {
+            state.cask.usePsk = checked;
+            renderEverything();
+        }
+
+        function triggerCaskRekeying() {
+            state.cask.attackMode = null;
+            document.getElementById('p2AttackFeedback').classList.add('hidden');
+            document.getElementById('p2ResetAttackBtn').classList.add('hidden');
+            state.cask.prevCommitment = state.cask.currentCommitment;
+            state.cask.epoch += 1;
+            state.cask.s1 = randomHex(32);
+            state.cask.s2 = randomHex(32);
+            pushLog('info', `Выполнен CASK Re-keying (t=${state.cask.epoch - 1} → t=${state.cask.epoch}).`);
+            renderEverything();
+        }
+
+        function runCaskAttack(type) {
+            state.cask.attackMode = type;
+            const box = document.getElementById('p2AttackFeedback');
+            const btn = document.getElementById('p2ResetAttackBtn');
+            box.classList.remove('hidden');
+            btn.classList.remove('hidden');
+
+            if (type === 'downgrade') {
+                box.className = 'rounded-xl p-3.5 text-xs font-mono border bg-rose-950/60 border-rose-500/50 text-rose-200';
+                box.innerHTML = '<b>АТАКА ЗАБЛОКИРОВАНА (Downgrade Resistance):</b> Механизм 03 Context Integrity Gate обнаружил отсутствие постквантового секрета S2 (ML-KEM) при активной гибридной политике P и обнулил PRK.';
+                pushLog('danger', 'Отражена Downgrade-атака на конвейер CASK.');
+            } else if (type === 'replay') {
+                box.className = 'rounded-xl p-3.5 text-xs font-mono border bg-amber-950/60 border-amber-500/50 text-amber-200';
+                box.innerHTML = '<b>АТАКА ЗАБЛОКИРОВАНА (Session State Continuity):</b> Нарушена хэш-цепь состояний C*_t = H(C*_{t-1} || Encode(...)). Повторное использование транскрипта прошлой эпохи отклонено.';
+                pushLog('danger', 'Отражена Replay-атака (попытка отката состояния сессии).');
+            } else {
+                box.className = 'rounded-xl p-3.5 text-xs font-mono border bg-purple-950/60 border-purple-500/50 text-purple-200';
+                box.innerHTML = '<b>АТАКА ЗАБЛОКИРОВАНА (Context Binding):</b> Инъективное кодирование с префиксами длины выявило модификацию параметров транскрипта T_t. Проверка K_confirm провалена.';
+                pushLog('danger', 'Отражена MITM-атака с подменой параметров контекста.');
+            }
+            renderEverything();
+        }
+
+        function clearCaskAttack() {
+            state.cask.attackMode = null;
+            document.getElementById('p2AttackFeedback').classList.add('hidden');
+            document.getElementById('p2ResetAttackBtn').classList.add('hidden');
+            renderEverything();
+        }
+
+        function selectP3Preset(idx) {
+            const tb = TESTBEDS[state.testbedId];
+            const item = tb.presets[parseInt(idx, 10)];
+            if (item) {
+                document.getElementById('p3PlaintextInput').value = item.payload;
+                renderPage3();
+            }
+        }
+
+        function runBeforeAfterCrypto() {
+            renderPage3();
+        }
+
+        function pushLog(level, msg) {
+            const time = new Date().toTimeString().split(' ')[0];
+            state.logs.unshift({ time, level, msg });
+            if (state.logs.length > 50) state.logs.pop();
+            renderEventLogs();
+        }
+
+        function clearEventLog() {
+            state.logs = [];
+            pushLog('info', 'Журнал событий очищен.');
+        }
+
+        function renderEventLogs() {
+            const container = document.getElementById('p4AuditLogList');
+            if (!container) return;
+            const badgeMap = {
+                info: 'accent-text',
+                success: 'text-emerald-400',
+                warn: 'text-amber-400',
+                danger: 'text-rose-400'
+            };
+            container.innerHTML = state.logs.map(l => `
+                <div class="flex items-start gap-2 border-b border-slate-900 pb-1.5">
+                    <span class="text-slate-500 shrink-0">${l.time}</span>
+                    <span class="${badgeMap[l.level] || 'text-slate-300'} font-bold shrink-0">[${l.level.toUpperCase()}]</span>
+                    <span class="text-slate-300">${l.msg}</span>
+                </div>
+            `).join('');
+        }
+
+        // =========================================================================
+        // 9. BOOTSTRAP
+        // =========================================================================
+        window.onload = function () {
+            switchTestbed('fintech');
+        };
+    </script>
+</body>
+</html>
