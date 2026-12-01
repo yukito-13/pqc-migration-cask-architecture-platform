@@ -1,0 +1,6 @@
+services:
+  - type: web
+    name: pqc-migration-cask-architecture-platform
+    runtime: static
+    buildCommand: echo "Static site"
+    staticPublishPath: .
